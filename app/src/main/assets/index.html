@@ -3941,7 +3941,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
     ` : "";
     const invoiceDocument = `<!DOCTYPE html>
       <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>Invoice Preview</title><style>${invoiceStyles}</style><style>${a5Styles}</style>
+      <title>Invoice Preview</title><style>${invoiceStyles}</style><style>${a5Styles}</style><style>/* Keep account/cloud controls out of invoice preview and PDF only; dashboard cloud status remains unchanged. */#jbtCloudSync,#jbtLoginModal,#jbtProfileModal,.jbt-account-actions,.jbt-account-status{display:none!important;visibility:hidden!important}</style>
       <style>
         html,body{margin:0;padding:12px;background:#e9e9e9;font-family:Arial,sans-serif;}
         #paper{background:white;color:#30251d;width:${paperSize==="A5"?"148mm":"210mm"};min-height:${paperSize==="A5"?"210mm":"297mm"};max-width:100%;margin:0 auto;padding:25px;box-sizing:border-box;}
