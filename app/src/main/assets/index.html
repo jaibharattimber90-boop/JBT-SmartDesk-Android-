@@ -1526,6 +1526,7 @@ Enter product details to calculate amount.
  <div class="total" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap">
   <label for="grandTotal" style="font-size:20px;color:#684323">Grand Total (₹)</label>
   <input type="number" id="grandTotal" min="0" step="0.01" value="0" style="width:190px;font-size:22px;font-weight:bold;color:#684323;text-align:right">
+  <button type="button" class="blue no-print" id="refreshBillTotalsBtn" onclick="refreshBillTotals()" style="min-height:40px">↻ Refresh Total</button>
  </div>
  <p class="small no-print">Auto GST is calculated at 18% on subtotal less discount. Use CGST + SGST for intra-state supplies or IGST for inter-state supplies. Select GST Free when no GST is to be charged. Confirm the correct GST rate and tax treatment for each product before issuing an invoice.</p>
 </div>
@@ -2005,6 +2006,13 @@ function calculateBillTotals(){
  const help=document.getElementById("gstModeHelp");
  if(help)help.textContent=gstMode==="auto_cgst_sgst"?"Automatic 18% GST: 9% CGST + 9% SGST.":gstMode==="auto_igst"?"Automatic 18% IGST for an inter-state supply.":gstMode==="gst_free"?"GST is set to zero for this bill.":"Manual mode: enter CGST, SGST or IGST amounts yourself.";
  return {itemSubtotal,subtotal,cgst,sgst,igst,gstMode,freight,labour,discount,otherCharges,roundOff,roundOffMode,grandTotal:numericField("grandTotal")};
+}
+
+function refreshBillTotals(){
+ subtotalManuallyEdited=false;
+ grandTotalManuallyEdited=false;
+ calculateBillTotals();
+ saveDraft();
 }
 
 function readBillAdjustments(){
@@ -2891,7 +2899,9 @@ function addItem(){
   alert("Product was added to the bill and Billing Catalogue, but Stock Items could not be updated. Please check Inventory storage.");
  }
 
- // Add product to current bill
+ // Add product to current bill. A changed item list always recalculates subtotal and grand total.
+ subtotalManuallyEdited=false;
+ grandTotalManuallyEdited=false;
  items.push(product);
  renderBill();
 
@@ -2925,6 +2935,8 @@ function addItem(){
 }
 
 function removeItem(index){
+ subtotalManuallyEdited=false;
+ grandTotalManuallyEdited=false;
  items.splice(index,1);
  renderBill();
  saveDraft();
