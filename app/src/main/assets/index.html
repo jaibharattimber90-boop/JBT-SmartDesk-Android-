@@ -4384,8 +4384,8 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
   catch(e){console.error(e);status('Firebase setup error');return;}
   loadPending();
   auth.onAuthStateChanged(u=>{
-   if(u){startSync(u);}
-   else{user=null;ready=false;refreshBtn.disabled=true;if(unsubscribe){unsubscribe();unsubscribe=null;}loginBtn.textContent='Sign in with Username';status('Cloud sync not connected');}
+   if(u){closeLoginDialog();startSync(u);}
+   else{user=null;ready=false;refreshBtn.disabled=true;if(unsubscribe){unsubscribe();unsubscribe=null;}loginBtn.textContent='Sign in / Sign up';status('Cloud sync not connected');if(loginModal)loginModal.style.display='flex';}
   });
   refreshBtn.addEventListener('click',refreshCloudNow);
   function closeLoginDialog(){if(loginModal)loginModal.style.display='none';if(loginPassword)loginPassword.value='';}
