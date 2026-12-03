@@ -1948,6 +1948,7 @@ const FIRMS={
 let currentFirm="JBT";
 let items=[];
 let savedRecordId=null;
+let activeDraftId=null;
 let draftTimer=null;
 let loadingData=false;
 let subtotalManuallyEdited=false;
@@ -2061,6 +2062,8 @@ function key(name){
 function draftKey(){
  return "jaiV5_"+currentFirm+"_currentDraft";
 }
+function liveDraftKey(id){return "jaiV5_"+currentFirm+"_liveDraft_"+String(id||activeDraftId||"");}
+function makeDraftId(){return "draft_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,10);}
 
 function readData(name,fallback){
  try{
@@ -2084,8 +2087,10 @@ function setStatus(message){
 
 function saveDraft(){
  if(loadingData)return;
-
+ if(!activeDraftId)activeDraftId=savedRecordId?"bill_"+savedRecordId:makeDraftId();
  const draft={
+  draftId:activeDraftId,
+  updatedAt:Date.now(),
   customerName:document.getElementById("customerName").value,
   customerMobile:document.getElementById("customerMobile").value,
   customerAddress:document.getElementById("customerAddress").value,
@@ -2114,8 +2119,10 @@ function saveDraft(){
  };
 
  try{
-  localStorage.setItem(draftKey(),JSON.stringify(draft));
-  setStatus("✓ Draft automatically saved");
+  const raw=JSON.stringify(draft);
+  localStorage.setItem(draftKey(),raw);
+  localStorage.setItem(liveDraftKey(activeDraftId),raw);
+  setStatus("✓ Live draft synced when cloud is connected");
  }catch(e){
   setStatus("Draft could not be saved. Check available storage.");
  }
@@ -2130,6 +2137,8 @@ function scheduleDraft(){
 
 function clearDraft(){
  localStorage.removeItem(draftKey());
+ if(activeDraftId)localStorage.removeItem(liveDraftKey(activeDraftId));
+ activeDraftId=null;
  setStatus("No unfinished draft.");
 }
 
@@ -2140,6 +2149,7 @@ function applyDraftToCurrentBill(draft, remote=false){
  // Never let another device's different/new bill replace a bill being created here.
  // Live updates remain enabled when both devices are editing the same saved bill.
  if(remote){
+  if(activeDraftId&&draft.draftId&&activeDraftId!==draft.draftId)return false;
   const localHasWork=!!((items&&items.length)||
    document.getElementById('customerName').value.trim()||
    document.getElementById('productName').value.trim()||
@@ -2161,6 +2171,7 @@ function applyDraftToCurrentBill(draft, remote=false){
  loadingData=true;
  try{
   items=Array.isArray(draft.items)?draft.items:[];
+  activeDraftId=draft.draftId||activeDraftId||makeDraftId();
   savedRecordId=draft.savedRecordId||null;
   pendingPdfImportSourceInvoice=draft.sourceInvoice||'';
   document.getElementById('customerName').value=draft.customerName||'';
@@ -2226,11 +2237,15 @@ function restoreDraft(){
 // this firm's unfinished bill. No confirmation is required for live updates.
 window.jbtHandleRemoteDraft=function(storageKey,rawValue){
  try{
-  if(!storageKey||storageKey!==draftKey()||!rawValue)return;
+  if(!storageKey||!rawValue)return;
+  if(storageKey!==draftKey()&&!storageKey.includes("_liveDraft_"))return;
   const picker=document.getElementById('jbtCompanyPicker');
   if(picker&&picker.style.display!=='none')return;
   const draft=JSON.parse(rawValue);
-  applyDraftToCurrentBill(draft,true);
+  if(storageKey.includes("_liveDraft_")){
+   if(activeDraftId===draft.draftId)applyDraftToCurrentBill(draft,true);
+   showHistory();
+  }else applyDraftToCurrentBill(draft,true);
  }catch(error){console.warn('JBT live draft apply failed:',error);}
 };
 
@@ -4222,7 +4237,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
    try{
     // Merge deletion markers first, then filter the bill records.
     const tombKey=key('deletedBills');const cloudGone=cloud.get(tombKey);if(cloudGone!==undefined&&!Object.prototype.hasOwnProperty.call(pending,tombKey)){let localGone=[];try{localGone=JSON.parse(localStorage.getItem(tombKey)||'[]');}catch(e){}let remoteGone=[];try{remoteGone=JSON.parse(cloudGone||'[]');}catch(e){}const mergedGone=Array.from(new Set([...(Array.isArray(localGone)?localGone:[]),...(Array.isArray(remoteGone)?remoteGone:[])].map(String)));rawSet.call(localStorage,tombKey,JSON.stringify(mergedGone));}
-    for(const [k,v] of cloud){if(Object.prototype.hasOwnProperty.call(pending,k))continue;const local=localStorage.getItem(k);let next=v;if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);if(/_records$/.test(k))next=filterDeletedBills(next);if(local!==next){rawSet.call(localStorage,k,next);if(/_currentDraft$/.test(k)&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}}
+    for(const [k,v] of cloud){if(Object.prototype.hasOwnProperty.call(pending,k))continue;const local=localStorage.getItem(k);let next=v;if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);if(/_records$/.test(k))next=filterDeletedBills(next);if(local!==next){rawSet.call(localStorage,k,next);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}}
     // Ensure locally-created tombstones reach cloud.
     const localTomb=localStorage.getItem(tombKey);if(localTomb!==null&&!cloud.has(tombKey))queueChange(tombKey,localTomb);
    }finally{applyingRemote=false;}
@@ -4262,7 +4277,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
       const local=localStorage.getItem(k);let next=v;
       if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);
       if(/_records$/.test(k))next=filterDeletedBills(next);
-      if(local!==next){rawSet.call(localStorage,k,next);if(/_currentDraft$/.test(k)&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}
+      if(local!==next){rawSet.call(localStorage,k,next);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}
       if(next!==v)queueChange(k,next);
      }
     }finally{applyingRemote=false;}
@@ -4296,7 +4311,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
      if(ch.type==='removed')rawRemove.call(localStorage,k);
      else if(x&&typeof x.value==='string'){
       const previous=localStorage.getItem(k);
-      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if(/_currentDraft$/.test(k)&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
+      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
      }
      if(/_records$/.test(k))recordsChanged=true;
      if(k===key('deletedBills'))recordsChanged=true;
@@ -4456,12 +4471,25 @@ function showHistory(){
  const history=document.getElementById("billHistory");
  const records=readData("records",[]).filter(record=>!record.isManualCredit);
  history.innerHTML="";
-
- if(records.length===0){
-  history.textContent="No saved bills for this firm yet.";
-  return;
+ const livePrefix="jaiV5_"+currentFirm+"_liveDraft_";
+ const liveDrafts=[];
+ for(let i=0;i<localStorage.length;i++){
+  const k=localStorage.key(i);
+  if(!k||!k.startsWith(livePrefix))continue;
+  try{const d=JSON.parse(localStorage.getItem(k)||"null");if(d&&d.draftId&&Date.now()-Number(d.updatedAt||0)<10*60*1000)liveDrafts.push(d);}catch(e){}
  }
-
+ liveDrafts.sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).forEach(d=>{
+  const row=document.createElement("div");row.className="history-row";
+  const info=document.createElement("div");
+  const dot=document.createElement("span");dot.textContent="●";dot.style.color="#16a34a";dot.style.marginRight="8px";dot.title="Someone is working on this bill";
+  info.appendChild(dot);
+  const label=document.createElement("span");label.textContent=(d.invoiceNumber||"New invoice")+" | "+(d.customerName||"Bill in progress")+" | In progress";info.appendChild(label);
+  const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="6px";actions.style.flexWrap="wrap";
+  const open=document.createElement("button");open.type="button";open.className="blue";open.textContent="Open live bill";
+  open.onclick=()=>{jbtGoSection("billing");activeDraftId=d.draftId;applyDraftToCurrentBill(d,false);saveDraft();};
+  actions.appendChild(open);row.append(info,actions);history.appendChild(row);
+ });
+ if(records.length===0&&liveDrafts.length===0){history.textContent="No saved bills for this firm yet.";return;}
  records.slice().reverse().forEach(record=>{
   const row=document.createElement("div");
   row.className="history-row";
@@ -4886,6 +4914,7 @@ document.getElementById("creditSearch")
 
 function loadBill(id){
  pendingPdfImportSourceInvoice="";
+ activeDraftId="bill_"+id;
  const record=readData("records",[]).find(r=>r.id===id);
  if(!record)return;
 
@@ -4916,6 +4945,7 @@ function newBill(){
  pendingPdfImportSourceInvoice="";
 
  clearDraft();
+ activeDraftId=makeDraftId();
  items=[];
  savedRecordId=null;
  loadingData=true;
@@ -4940,6 +4970,8 @@ function newBill(){
 
  loadingData=false;
  setStatus("New bill started.");
+ saveDraft();
+ showHistory();
 }
 
 /* AUTOMATIC DRAFT SAVING */
@@ -6774,7 +6806,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
       const local=localStorage.getItem(k);let next=v;
       if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);
       if(/_records$/.test(k))next=filterDeletedBills(next);
-      if(local!==next){rawSet.call(localStorage,k,next);if(/_currentDraft$/.test(k)&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}
+      if(local!==next){rawSet.call(localStorage,k,next);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}
       if(next!==v)queueChange(k,next);
      }
     }finally{applyingRemote=false;}
@@ -6808,7 +6840,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
      if(ch.type==='removed')rawRemove.call(localStorage,k);
      else if(x&&typeof x.value==='string'){
       const previous=localStorage.getItem(k);
-      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if(/_currentDraft$/.test(k)&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
+      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
      }
      if(/_records$/.test(k))recordsChanged=true;
      if(k===key('deletedBills'))recordsChanged=true;
