@@ -4282,7 +4282,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
   for(const k of keys){
    const item=pending[k];
    const ok=item&&item.deleted?await removeKey(k):await pushKey(k,item&&item.value);
-   if(ok){delete pending[k];savePending();}
+   if(ok&&JSON.stringify(pending[k])===JSON.stringify(item)){delete pending[k];savePending();}
   }
  }
  async function startSync(u){
@@ -4342,7 +4342,13 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
      if(ch.type==='removed')rawRemove.call(localStorage,k);
      else if(x&&typeof x.value==='string'){
       const previous=localStorage.getItem(k);
-      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
+      let incoming=x.value;
+      if(/_records$/.test(k)){
+       incoming=filterDeletedBills(mergeBillRecords(previous||'[]',incoming));
+       recordsChanged=true;
+       if(incoming!==x.value)queueChange(k,incoming);
+      }
+      if(previous!==incoming){rawSet.call(localStorage,k,incoming);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,incoming);}
      }
      if(/_records$/.test(k))recordsChanged=true;
      if(k===key('deletedBills'))recordsChanged=true;
@@ -6780,18 +6786,33 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  function savePending(){try{rawSet.call(localStorage,PENDING_KEY,JSON.stringify(pending));}catch(e){status('Could not save offline sync queue');}}
  function loadPending(){try{pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'{}')||{};}catch(e){pending={};}}
  function queueChange(k,v){pending[k]=v===null?{deleted:true}:{value:v};savePending();}
- async function pushKey(k,v){
-  if(!ready||applyingRemote||!shouldSync(k))return false;
-  if(typeof v!=='string')return false;
-  if(v.length>700000){status('One item is too large to sync');return false;}
-  try{await refFor(k).set({key:k,value:v,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});return true;}
-  catch(e){console.error('JBT cloud write:',e);status('Waiting to sync: '+(e.code||'offline'));return false;}
+ const writeChains=new Map();
+ function enqueueLatestKey(k){
+  const previous=writeChains.get(k)||Promise.resolve(true);
+  const task=previous.catch(()=>false).then(async()=>{
+   if(!ready||applyingRemote||!shouldSync(k))return false;
+   const latest=localStorage.getItem(k);
+   if(latest===null){
+    await refFor(k).delete();
+    if(pending[k]&&pending[k].deleted){delete pending[k];savePending();}
+    return true;
+   }
+   if(latest.length>700000){status('One item is too large to sync');return false;}
+   await refFor(k).set({key:k,value:latest,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   if(pending[k]&&!pending[k].deleted&&pending[k].value===latest){delete pending[k];savePending();}
+   return true;
+  }).catch(e=>{
+   queueChange(k,localStorage.getItem(k));
+   console.error('JBT cloud sync write:',e);
+   status('Waiting to sync: '+(e.code||'offline'));
+   return false;
+  });
+  writeChains.set(k,task);
+  return task;
  }
- async function removeKey(k){
-  if(!ready||applyingRemote||!shouldSync(k))return false;
-  try{await refFor(k).delete();return true;}
-  catch(e){console.error('JBT cloud delete:',e);status('Delete waiting to sync');return false;}
- }
+ async function pushKey(k,v){if(!ready||applyingRemote||!shouldSync(k))return false;return enqueueLatestKey(k);}
+ async function removeKey(k){if(!ready||applyingRemote||!shouldSync(k))return false;return enqueueLatestKey(k);}
+
  function localKeys(){const a=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&shouldSync(k))a.push(k);}return a;}
  function mergeBillRecords(localValue,cloudValue){
   let local=[],cloud=[];try{local=JSON.parse(localValue||'[]');}catch(e){}try{cloud=JSON.parse(cloudValue||'[]');}catch(e){}
