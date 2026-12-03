@@ -60,9 +60,54 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
         hideSystemStatusBar();
-        // Use one HTTPS origin for bundled and downloaded HTML so localStorage is preserved.
-        webView.loadDataWithBaseURL(APP_BASE_URL, readStartupHtml(), "text/html", "UTF-8", null);
-        checkForAppUpdate(); // silent download; apply on the next launch
+        // Fetch the newest hosted SmartDesk HTML before showing the login screen.
+        // If the network is unavailable, start from the last known-good cached/bundled copy.
+        // Both versions use APP_BASE_URL, preserving the existing WebView localStorage.
+        loadLatestHtmlBeforeStartup();
+    }
+
+    private void loadLatestHtmlBeforeStartup() {
+        updateExecutor.execute(() -> {
+            HttpURLConnection c = null;
+            File temp = new File(getFilesDir(), "smartdesk_latest.tmp");
+            File target = new File(getFilesDir(), "smartdesk_latest.html");
+            String startupHtml = null;
+            try {
+                c = (HttpURLConnection) new URL(UPDATE_URL).openConnection();
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(20000);
+                c.setUseCaches(false);
+                c.setRequestProperty("Cache-Control", "no-cache, no-store");
+                c.setRequestProperty("Pragma", "no-cache");
+                if (c.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    String remote;
+                    try (InputStream in = c.getInputStream()) { remote = readFully(in); }
+                    String lower = remote.toLowerCase(java.util.Locale.ROOT);
+                    if (remote.length() > 10000 && lower.contains("<html") &&
+                        lower.contains("jai bharat") && lower.contains("jai-bharat-timbers")) {
+                        try (FileOutputStream out = new FileOutputStream(temp, false)) {
+                            out.write(remote.getBytes(StandardCharsets.UTF_8));
+                            out.getFD().sync();
+                        }
+                        if (target.exists() && !target.delete()) throw new IllegalStateException("Could not replace cached app");
+                        if (!temp.renameTo(target)) throw new IllegalStateException("Could not save updated app");
+                        startupHtml = remote;
+                    }
+                }
+            } catch (Exception ignored) {
+                // Offline or hosting unavailable: retain the last known-good cached/bundled app.
+            } finally {
+                if (c != null) c.disconnect();
+                if (temp.exists()) temp.delete();
+            }
+            if (startupHtml == null) startupHtml = readStartupHtml();
+            final String htmlToLoad = startupHtml;
+            runOnUiThread(() -> {
+                if (webView != null && !isFinishing()) {
+                    webView.loadDataWithBaseURL(APP_BASE_URL, htmlToLoad, "text/html", "UTF-8", null);
+                }
+            });
+        });
     }
 
 
