@@ -2369,17 +2369,21 @@ function loadSmartDeskSettings(){
 }
 
 function nextInvoiceNumber(){
- const number=Number(localStorage.getItem(key("invoiceCounter"))||0)+1;
- return (currentFirm==="JBT"?"JBT-":"KT-")+String(number).padStart(4,"0");
+ let highest=Number(localStorage.getItem(key("invoiceCounter"))||0);
+ const prefix=currentFirm==="JBT"?"JBT-":"KT-";
+ readData("records",[]).forEach(r=>{const m=String(r.invoice||"").match(/(\\d+)$/);if(m)highest=Math.max(highest,Number(m[1]));});
+ const livePrefix="jaiV5_"+currentFirm+"_liveDraft_";
+ for(let i=0;i<localStorage.length;i++){
+  const k=localStorage.key(i);if(!k||!k.startsWith(livePrefix))continue;
+  try{const d=JSON.parse(localStorage.getItem(k)||"null");const m=String(d&&d.invoiceNumber||"").match(/(\\d+)$/);if(m)highest=Math.max(highest,Number(m[1]));}catch(e){}
+ }
+ return prefix+String(highest+1).padStart(4,"0");
 }
-
-function loadInvoiceNumber(){
- document.getElementById("invoiceNumber").value=nextInvoiceNumber();
-}
+function loadInvoiceNumber(){document.getElementById("invoiceNumber").value=nextInvoiceNumber();}
 function reserveNextInvoiceNumber(){
- const next=Number(localStorage.getItem(key("invoiceCounter"))||0)+1;
- localStorage.setItem(key("invoiceCounter"),String(next));
- const invoice=(currentFirm==="JBT"?"JBT-":"KT-")+String(next).padStart(4,"0");
+ const invoice=nextInvoiceNumber();
+ const n=Number((invoice.match(/(\\d+)$/)||[])[1]||0);
+ localStorage.setItem(key("invoiceCounter"),String(Math.max(Number(localStorage.getItem(key("invoiceCounter"))||0),n)));
  document.getElementById("invoiceNumber").value=invoice;
  return invoice;
 }
@@ -4543,12 +4547,24 @@ function updateDashboard(){
   if (lowStockEl) lowStockEl.textContent = String(lowStockCount);
 }
 
+function openLiveDraft(draftId){
+ const prefix="jaiV5_"+currentFirm+"_liveDraft_";
+ let draft=null;try{draft=JSON.parse(localStorage.getItem(prefix+String(draftId))||"null");}catch(e){}
+ if(!draft)return alert("This live bill is no longer available.");
+ if(activeDraftId&&activeDraftId!==draftId){clearTimeout(draftTimer);saveDraft();}
+ activeDraftId=draftId;
+ jbtGoSection("billing");
+ applyDraftToCurrentBill(draft,false);
+ saveDraft();
+ showHistory();
+}
 function showHistory(){
  const history=document.getElementById("billHistory");
  const records=readData("records",[]).filter(record=>!record.isManualCredit);
  history.innerHTML="";
  const livePrefix="jaiV5_"+currentFirm+"_liveDraft_";
  const liveDraftByInvoice=new Map();
+ const liveDraftBySavedId=new Map();
  const savedInvoiceNumbers=new Set(records.map(r=>String(r.invoice||"").trim()).filter(Boolean));
  for(let i=0;i<localStorage.length;i++){
   const k=localStorage.key(i);
@@ -4559,6 +4575,7 @@ function showHistory(){
    const updated=Number(d.updatedAt||0);
    if(!updated||Date.now()-updated>=10*60*1000)continue;
    const invoice=String(d.invoiceNumber||"").trim();
+   if(d.savedRecordId){liveDraftBySavedId.set(String(d.savedRecordId),d);continue;}
    if(invoice&&savedInvoiceNumbers.has(invoice))continue;
    const identity=invoice?"invoice:"+invoice:"draft:"+d.draftId;
    const previous=liveDraftByInvoice.get(identity);
@@ -4574,7 +4591,7 @@ function showHistory(){
   const label=document.createElement("span");label.textContent=(d.invoiceNumber||"New invoice")+" | "+(d.customerName||"Bill in progress")+" | In progress";info.appendChild(label);
   const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="6px";actions.style.flexWrap="wrap";
   const open=document.createElement("button");open.type="button";open.className="blue";open.textContent="Open live bill";
-  open.onclick=()=>{jbtGoSection("billing");activeDraftId=d.draftId;applyDraftToCurrentBill(d,false);saveDraft();};
+  open.onclick=()=>openLiveDraft(d.draftId);
   const terminate=document.createElement("button");terminate.type="button";terminate.className="red";terminate.textContent="Terminate";terminate.title="Cancel this unfinished bill";
   terminate.onclick=()=>terminateLiveDraft(d.draftId);
   actions.append(open,terminate);row.append(info,actions);history.appendChild(row);
@@ -4604,6 +4621,11 @@ function showHistory(){
   const del=document.createElement("button");
   del.type="button";del.className="red";del.textContent="Delete Bill";
   del.onclick=()=>deleteBillRecord(record.id);
+  const liveEdit=liveDraftBySavedId.get(String(record.id));
+  if(liveEdit){
+   info.textContent+=" | Being edited";
+   const openLive=document.createElement("button");openLive.type="button";openLive.className="blue";openLive.textContent="Open live edit";openLive.onclick=()=>openLiveDraft(liveEdit.draftId);actions.append(openLive);
+  }
   actions.append(btn,edit,del);
   row.appendChild(info);row.appendChild(actions);history.appendChild(row);
  });
