@@ -4188,17 +4188,6 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
 #jbtLoginCancel{background:#e8edf2;color:#17283d}
 @media(max-width:650px){#jbtCloudSync{top:6px;right:6px;padding:6px;font-size:11px}#jbtCloudStatus{max-width:110px}#jbtCloudSync button{padding:7px}}
 </style>
-<div id="jbtCloudSync" aria-live="polite"><span id="jbtCloudStatus">Cloud sync not connected</span><button id="jbtCloudRefresh" type="button" disabled>REFRESH</button><button id="jbtCloudLogin" type="button">Sign in with Username</button></div>
-<div id="jbtLoginModal" role="dialog" aria-modal="true" aria-labelledby="jbtLoginTitle">
- <form class="jbt-login-card" id="jbtLoginForm">
-  <h3 id="jbtLoginTitle">SmartDesk Cloud Sign In</h3>
-  <label for="jbtLoginUsername">Username</label>
-  <input id="jbtLoginUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="Enter username">
-  <label for="jbtLoginPassword">Password</label>
-  <input id="jbtLoginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Enter password">
-  <div class="jbt-login-actions"><button id="jbtLoginCancel" type="button">Cancel</button><button id="jbtLoginSubmit" type="submit">Sign in</button></div>
- </form>
-</div>
 <script>
 (function(){
  'use strict';
