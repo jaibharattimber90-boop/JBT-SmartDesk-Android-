@@ -2120,7 +2120,7 @@ function saveDraft(){
 
  try{
   const raw=JSON.stringify(draft);
-  localStorage.setItem(draftKey(),raw);
+  localStorage.setItem(draftKey(),raw); // local-only recovery copy; never shared between devices
   localStorage.setItem(liveDraftKey(activeDraftId),raw);
   setStatus("✓ Live draft synced when cloud is connected");
  }catch(e){
@@ -2149,7 +2149,7 @@ function applyDraftToCurrentBill(draft, remote=false){
  // Never let another device's different/new bill replace a bill being created here.
  // Live updates remain enabled when both devices are editing the same saved bill.
  if(remote){
-  if(activeDraftId&&draft.draftId&&activeDraftId!==draft.draftId)return false;
+  if(!activeDraftId||!draft.draftId||activeDraftId!==draft.draftId)return false;
   const localHasWork=!!((items&&items.length)||
    document.getElementById('customerName').value.trim()||
    document.getElementById('productName').value.trim()||
@@ -2237,15 +2237,12 @@ function restoreDraft(){
 // this firm's unfinished bill. No confirmation is required for live updates.
 window.jbtHandleRemoteDraft=function(storageKey,rawValue){
  try{
-  if(!storageKey||!rawValue)return;
-  if(storageKey!==draftKey()&&!storageKey.includes("_liveDraft_"))return;
+  if(!storageKey||!rawValue||!storageKey.includes("_liveDraft_"))return;
   const picker=document.getElementById('jbtCompanyPicker');
   if(picker&&picker.style.display!=='none')return;
   const draft=JSON.parse(rawValue);
-  if(storageKey.includes("_liveDraft_")){
-   if(activeDraftId===draft.draftId)applyDraftToCurrentBill(draft,true);
-   showHistory();
-  }else applyDraftToCurrentBill(draft,true);
+  if(activeDraftId===draft.draftId)applyDraftToCurrentBill(draft,true);
+  showHistory();
  }catch(error){console.warn('JBT live draft apply failed:',error);}
 };
 
@@ -2360,6 +2357,13 @@ function nextInvoiceNumber(){
 
 function loadInvoiceNumber(){
  document.getElementById("invoiceNumber").value=nextInvoiceNumber();
+}
+function reserveNextInvoiceNumber(){
+ const next=Number(localStorage.getItem(key("invoiceCounter"))||0)+1;
+ localStorage.setItem(key("invoiceCounter"),String(next));
+ const invoice=(currentFirm==="JBT"?"JBT-":"KT-")+String(next).padStart(4,"0");
+ document.getElementById("invoiceNumber").value=invoice;
+ return invoice;
 }
 
 function categoryChanged(){
@@ -3418,9 +3422,13 @@ if(existingRecord){
  let nextCounter=null;
 
  if(isNewRecord){
-  nextCounter=Number(localStorage.getItem(key("invoiceCounter"))||0)+1;
+  const prefix=currentFirm==="JBT"?"JBT-":"KT-";
+  const shown=String(document.getElementById("invoiceNumber").value||"").trim();
+  const shownNumber=shown.startsWith(prefix)?Number(shown.slice(prefix.length)):NaN;
+  const currentCounter=Number(localStorage.getItem(key("invoiceCounter"))||0);
+  nextCounter=Number.isFinite(shownNumber)&&shownNumber>0?Math.max(currentCounter,shownNumber):currentCounter+1;
   recordId=currentFirm+"_"+nextCounter+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8);
-  invoice=(currentFirm==="JBT"?"JBT-":"KT-")+String(nextCounter).padStart(4,"0");
+  invoice=Number.isFinite(shownNumber)&&shownNumber>0?shown:prefix+String(nextCounter).padStart(4,"0");
  }
 
  let payments=existingRecord&&Array.isArray(existingRecord.payments)
@@ -4193,7 +4201,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
  let db=null,auth=null,user=null,unsubscribe=null,ready=false,applyingRemote=false;
  let pending={};
  function status(s){if(statusEl)statusEl.textContent=s;}
- function shouldSync(k){return /^jaiV\d+_/.test(k)||/^JBT_QUICK_LISTS_/.test(k);}
+ function shouldSync(k){return !/_currentDraft$/.test(String(k))&&(/^jaiV\d+_/.test(k)||/^JBT_QUICK_LISTS_/.test(k));}
  function docId(k){return btoa(unescape(encodeURIComponent(k))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
  function keyFromDocId(id){try{let b=id.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)));}catch(e){return null;}}
  function refFor(k){return db.collection('smartdeskUsers').doc(user.uid).collection('data').doc(docId(k));}
@@ -4964,7 +4972,7 @@ function newBill(){
  resetBillAdjustments();
  document.getElementById("gstMode").value="manual";
 
- loadInvoiceNumber();
+ reserveNextInvoiceNumber();
  renderBill();
  updateCalculation();
 
