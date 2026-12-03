@@ -2142,6 +2142,24 @@ function clearDraft(){
  setStatus("No unfinished draft.");
 }
 
+function terminateLiveDraft(draftId){
+ if(!draftId)return;
+ if(!confirm("Terminate this unfinished bill? It will be removed from Bill History on synced devices. This cannot be undone."))return;
+ clearTimeout(draftTimer);
+ localStorage.removeItem("jaiV5_"+currentFirm+"_liveDraft_"+String(draftId));
+ if(activeDraftId===draftId){
+  localStorage.removeItem(draftKey());
+  activeDraftId=null;savedRecordId=null;items=[];pendingPdfImportSourceInvoice="";
+  loadingData=true;
+  ["customerName","customerMobile","customerAddress","productName","quantity","rate","size","invoiceNumber"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+  document.getElementById("billDate").value=today();
+  document.getElementById("amountReceived").value="0";
+  resetBillAdjustments();renderBill();updateCalculation();
+  loadingData=false;
+ }
+ showHistory();setStatus("Unfinished bill terminated.");
+}
+
 function applyDraftToCurrentBill(draft, remote=false){
  if(!draft||typeof draft!=='object')return false;
  const hasContent=(draft.items&&draft.items.length)||draft.customerName||draft.productName||draft.quantity||draft.rate;
@@ -4507,7 +4525,9 @@ function showHistory(){
   const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="6px";actions.style.flexWrap="wrap";
   const open=document.createElement("button");open.type="button";open.className="blue";open.textContent="Open live bill";
   open.onclick=()=>{jbtGoSection("billing");activeDraftId=d.draftId;applyDraftToCurrentBill(d,false);saveDraft();};
-  actions.appendChild(open);row.append(info,actions);history.appendChild(row);
+  const terminate=document.createElement("button");terminate.type="button";terminate.className="red";terminate.textContent="Terminate";terminate.title="Cancel this unfinished bill";
+  terminate.onclick=()=>terminateLiveDraft(d.draftId);
+  actions.append(open,terminate);row.append(info,actions);history.appendChild(row);
  });
  if(records.length===0&&liveDrafts.length===0){history.textContent="No saved bills for this firm yet.";return;}
  records.slice().reverse().forEach(record=>{
