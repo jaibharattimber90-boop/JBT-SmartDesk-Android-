@@ -196,13 +196,18 @@ public class MainActivity extends Activity {
     private String applyAndroidHtmlFixes(String html) {
         if (html == null) return "";
         String oldStatus = "function status(s){if(statusEl)statusEl.textContent=s;}";
-        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&document.getElementById('jbtLoginModal')&&document.getElementById('jbtLoginModal').style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}}";
+        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const quick=document.getElementById('jbtCloudQuickStatus');if(quick)quick.textContent=s||'Cloud status';}";
         html = html.replace(oldStatus, newStatus);
-        String oldMode = "<button id=" + (char)34 + "jbtLoginMode" + (char)34 + " type=" + (char)34 + "button" + (char)34 + ">";
-        String feedback = "<div id='jbtLoginFeedback' role='status' aria-live='polite' style='display:none;margin-top:12px;padding:9px 10px;border-radius:7px;background:#fff4df;color:#7a4100;font:13px/1.4 Arial,sans-serif;overflow-wrap:anywhere'></div>";
-        html = html.replace(oldMode, feedback + oldMode);
-        String css = "<style id='jbtAndroidLoginFix'>#jbtLoginModal #jbtLoginMode{display:block!important;width:100%!important;min-height:32px!important;border:0!important;background:transparent!important;color:#174ea6!important;-webkit-text-fill-color:#174ea6!important;text-align:center!important;text-decoration:underline!important;font-size:14px!important;opacity:1!important;padding:7px!important}#jbtLoginFeedback{white-space:normal!important}</style>";
-        if (!html.contains("jbtAndroidLoginFix")) html = html.replace("</head>", css + "</head>");
+
+        String dock = "<div id='jbtCloudQuickDock' class='no-print' style='position:fixed;right:12px;top:12px;z-index:99990;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 10px;background:#17283d;color:#fff;border:1px solid #c69a52;border-radius:10px;box-shadow:0 3px 12px #0003;font:12px Arial,sans-serif'><span id='jbtCloudQuickStatus' style='max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>Cloud sync status</span><button type='button' id='jbtCloudQuickRefresh' style='border:0;border-radius:7px;padding:8px 10px;background:#c69a52;color:#17283d;font-weight:700'>↻ Sync / Refresh</button></div>";
+        if (!html.contains("jbtCloudQuickDock")) {
+            html = html.replace("<body>", "<body>" + dock);
+            if (!html.contains("jbtCloudQuickDock")) html = html.replace("<body ", "<body " + dock);
+        }
+        String css = "<style id='jbtAndroidControlsFix'>#jbtRefreshTotal{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:5!important}#jbtCloudQuickDock button{font-size:12px!important;cursor:pointer!important}@media(max-width:600px){#jbtCloudQuickDock{top:6px!important;right:6px!important;padding:6px!important;gap:5px!important}#jbtCloudQuickStatus{max-width:90px!important}#jbtCloudQuickDock button{padding:7px!important}}</style>";
+        if (!html.contains("jbtAndroidControlsFix")) html = html.replace("</head>", css + "</head>");
+        String bind = "<script id='jbtAndroidControlsBind'>(function(){function bind(){var q=document.getElementById('jbtCloudQuickRefresh');if(q&&!q.dataset.bound){q.dataset.bound='1';q.addEventListener('click',function(){var b=document.getElementById('jbtCloudRefresh');if(b)b.click();var t=document.getElementById('jbtRefreshTotal');if(t){t.click();}});}var t=document.getElementById('jbtRefreshTotal');if(t){t.style.display='inline-flex';t.style.visibility='visible';}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();})();</script>";
+        if (!html.contains("jbtAndroidControlsBind")) html = html.replace("</body>", bind + "</body>");
         return html;
     }
 
