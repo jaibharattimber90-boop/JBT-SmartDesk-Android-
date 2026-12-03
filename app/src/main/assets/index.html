@@ -6688,21 +6688,20 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    const email=username+'@users.jai-bharattimbers.com';
    status(signupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
    try{
-    if(navigator.onLine&&auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    if(!navigator.onLine){
-     if(signupMode)throw Object.assign(new Error('Creating an account requires internet.'),{code:'auth/network-request-failed'});
-     const cached=await verifyOfflineLogin(username,password);
-     if(!cached)throw Object.assign(new Error('Offline login is available only for a username and password previously verified online on this PC.'),{code:'auth/network-request-failed'});
-     enterOffline(cached);return;
+    // Android WebView can incorrectly report navigator.onLine=false even with working Wi-Fi.
+    // Never block Firebase authentication based only on that browser flag.
+    if(auth.setPersistence){
+     try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}
+     catch(persistenceError){console.warn('JBT auth persistence:',persistenceError);}
     }
     if(signupMode){
      const credential=await auth.createUserWithEmailAndPassword(email,password);
-     await credential.user.updateProfile({displayName:fullName});
-     await cacheOfflineLogin(username,password,fullName);
+     try{await credential.user.updateProfile({displayName:fullName});}catch(profileError){console.warn('JBT initial profile name:',profileError);}
+     try{await cacheOfflineLogin(username,password,fullName);}catch(cacheError){console.warn('JBT offline login cache skipped:',cacheError);}
      enterOnline(credential.user);status('Account created. Cloud sync starting…');
     }else{
      const credential=await auth.signInWithEmailAndPassword(email,password);
-     await cacheOfflineLogin(username,password,credential.user.displayName||username);
+     try{await cacheOfflineLogin(username,password,credential.user.displayName||username);}catch(cacheError){console.warn('JBT offline login cache skipped:',cacheError);}
      enterOnline(credential.user);
     }
    }
