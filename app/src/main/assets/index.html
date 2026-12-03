@@ -3448,6 +3448,11 @@ if(existingRecord){
   recordId=currentFirm+"_"+nextCounter+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8);
   invoice=Number.isFinite(shownNumber)&&shownNumber>0?shown:prefix+String(nextCounter).padStart(4,"0");
  }
+ invoice=String(invoice||"").trim();
+ if(!invoice){alert("Invoice number cannot be empty.");return false;}
+ if(!isNewRecord&&records.some(r=>r.id!==savedRecordId&&String(r.invoice||"").trim().toLowerCase()===invoice.toLowerCase())){
+  alert("This invoice number is already used. Please enter a different number.");return false;
+ }
 
  let payments=existingRecord&&Array.isArray(existingRecord.payments)
   ?existingRecord.payments.map(p=>({...p}))
@@ -4963,6 +4968,7 @@ function loadBill(id){
  items=JSON.parse(JSON.stringify(record.items));
 
  document.getElementById("invoiceNumber").value=record.invoice;
+ document.getElementById("invoiceNumber").readOnly=false;
  document.getElementById("billDate").value=record.date||today();
  document.getElementById("customerName").value=record.customer||"";
  document.getElementById("customerMobile").value=record.mobile||"";
@@ -4989,6 +4995,7 @@ function newBill(){
  items=[];
  savedRecordId=null;
  loadingData=true;
+ document.getElementById("invoiceNumber").readOnly=true;
 
  document.getElementById("customerName").value="";
  document.getElementById("customerMobile").value="";
@@ -5026,6 +5033,8 @@ function newBill(){
  });
  document.getElementById(id).addEventListener("change",scheduleDraft);
 });
+document.getElementById("invoiceNumber").addEventListener("input",scheduleDraft);
+document.getElementById("invoiceNumber").addEventListener("change",scheduleDraft);
 
 // Advanced billing amount fields
 [
