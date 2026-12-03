@@ -198,8 +198,8 @@ public class MainActivity extends Activity {
         String oldStatus = "function status(s){if(statusEl)statusEl.textContent=s;}";
         String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&document.getElementById('jbtLoginModal')&&document.getElementById('jbtLoginModal').style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}}";
         html = html.replace(oldStatus, newStatus);
-        String oldMode = '<button id="jbtLoginMode" type="button">';
-        String feedback = '<div id="jbtLoginFeedback" role="status" aria-live="polite" style="display:none;margin-top:12px;padding:9px 10px;border-radius:7px;background:#fff4df;color:#7a4100;font:13px/1.4 Arial,sans-serif;overflow-wrap:anywhere"></div>';
+        String oldMode = "<button id=\\"jbtLoginMode\\" type=\\"button\\">";
+        String feedback = "<div id=\\"jbtLoginFeedback\\" role=\\"status\\" aria-live=\\"polite\\" style=\\"display:none;margin-top:12px;padding:9px 10px;border-radius:7px;background:#fff4df;color:#7a4100;font:13px/1.4 Arial,sans-serif;overflow-wrap:anywhere\\"></div>";
         html = html.replace(oldMode, feedback + oldMode);
         String css = "<style id='jbtAndroidLoginFix'>#jbtLoginModal #jbtLoginMode{display:block!important;width:100%!important;min-height:32px!important;border:0!important;background:transparent!important;color:#174ea6!important;-webkit-text-fill-color:#174ea6!important;text-align:center!important;text-decoration:underline!important;font-size:14px!important;opacity:1!important;padding:7px!important}#jbtLoginFeedback{white-space:normal!important}</style>";
         if (!html.contains("jbtAndroidLoginFix")) html = html.replace("</head>", css + "</head>");
