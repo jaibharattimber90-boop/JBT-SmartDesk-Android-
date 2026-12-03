@@ -19,6 +19,16 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.view.View;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private FrameLayout root;
@@ -26,6 +36,9 @@ public class MainActivity extends Activity {
     private WebView printWebView;
     private ValueCallback<Uri[]> fileCallback;
     private static final int FILE_CHOOSER_REQUEST = 4102;
+    private static final String APP_BASE_URL = "https://jai-bharat-timbers.web.app/";
+    private static final String UPDATE_URL = APP_BASE_URL + "?jbt_app_update=1";
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -46,7 +59,76 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        webView.loadUrl("file:///android_asset/index.html");
+        // Use one HTTPS origin for bundled and downloaded HTML so localStorage is preserved.
+        webView.loadDataWithBaseURL(APP_BASE_URL, readStartupHtml(), "text/html", "UTF-8", null);
+        checkForAppUpdate(); // silent download; apply on the next launch
+    }
+
+
+    private String readStartupHtml() {
+        File cached = new File(getFilesDir(), "smartdesk_latest.html");
+        if (cached.isFile() && cached.length() > 10000) {
+            try (FileInputStream in = new FileInputStream(cached)) { return readFully(in); }
+            catch (Exception ignored) { }
+        }
+        try (InputStream in = getAssets().open("index.html")) { return readFully(in); }
+        catch (Exception e) { return "<html><body>SmartDesk could not load. Please restart.</body></html>"; }
+    }
+
+    private String readFully(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int n;
+        while ((n = in.read(buffer)) != -1) {
+            out.write(buffer, 0, n);
+            if (out.size() > 4 * 1024 * 1024) throw new IllegalStateException("HTML too large");
+        }
+        return out.toString("UTF-8");
+    }
+
+    private void checkForAppUpdate() {
+        updateExecutor.execute(() -> {
+            HttpURLConnection c = null;
+            File temp = new File(getFilesDir(), "smartdesk_latest.tmp");
+            File target = new File(getFilesDir(), "smartdesk_latest.html");
+            File backup = new File(getFilesDir(), "smartdesk_previous.html");
+            try {
+                c = (HttpURLConnection) new URL(UPDATE_URL).openConnection();
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(20000);
+                c.setUseCaches(false);
+                c.setRequestProperty("Cache-Control", "no-cache, no-store");
+                c.setRequestProperty("Pragma", "no-cache");
+                if (c.getResponseCode() != HttpURLConnection.HTTP_OK) return;
+                String html;
+                try (InputStream in = c.getInputStream()) { html = readFully(in); }
+                String lower = html.toLowerCase(java.util.Locale.ROOT);
+                if (html.length() < 10000 || !lower.contains("<html") ||
+                    !lower.contains("jai bharat") || !lower.contains("jai-bharat-timbers")) return;
+                if (target.isFile()) {
+                    try (FileInputStream in = new FileInputStream(target)) {
+                        if (html.equals(readFully(in))) return;
+                    }
+                }
+                try (FileOutputStream out = new FileOutputStream(temp, false)) {
+                    out.write(html.getBytes(StandardCharsets.UTF_8));
+                    out.getFD().sync();
+                }
+                if (backup.exists()) backup.delete();
+                boolean hadOld = target.exists();
+                if (hadOld && !target.renameTo(backup)) return;
+                if (!temp.renameTo(target)) {
+                    if (hadOld && backup.exists()) backup.renameTo(target);
+                    return;
+                }
+                if (backup.exists()) backup.delete();
+            } catch (Exception ignored) {
+                // Keep the last known-good app available when offline or the server is unavailable.
+            } finally {
+                if (c != null) c.disconnect();
+                if (temp.exists()) temp.delete();
+            }
+        });
     }
 
     private void configureWebView(WebView view) {
@@ -177,6 +259,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (webView != null) { webView.removeJavascriptInterface("jbtAndroid"); webView.destroy(); }
         if (printWebView != null) printWebView.destroy();
+        updateExecutor.shutdownNow();
         super.onDestroy();
     }
 }
