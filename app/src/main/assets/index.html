@@ -4211,15 +4211,20 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
   appId:"1:155594520250:web:8c4f309f3de29d4ea5b483",
   measurementId:"G-CRD33T2SEQ"
  };
- const statusEl=document.getElementById('jbtCloudStatus');
- const loginBtn=document.getElementById('jbtCloudLogin');
- const refreshBtn=document.getElementById('jbtCloudRefresh');
- const loginModal=document.getElementById('jbtLoginModal');
- const loginForm=document.getElementById('jbtLoginForm');
- const loginUsername=document.getElementById('jbtLoginUsername');
- const loginPassword=document.getElementById('jbtLoginPassword');
- const loginCancel=document.getElementById('jbtLoginCancel');
- const loginSubmit=document.getElementById('jbtLoginSubmit');
+ const statusEl=document.querySelector('#jbtSidebarAccount #jbtCloudStatus')||document.getElementById('jbtCloudStatus');
+ const loginBtn=document.querySelector('#jbtSidebarAccount #jbtCloudLogin')||document.getElementById('jbtCloudLogin');
+ const refreshBtn=document.querySelector('#jbtSidebarAccount #jbtCloudRefresh')||document.getElementById('jbtCloudRefresh');
+ const loginDialogs=Array.from(document.querySelectorAll('#jbtLoginModal'));
+ const loginModal=loginDialogs[loginDialogs.length-1]||document.getElementById('jbtLoginModal');
+ const loginForm=loginModal?.querySelector('form')||document.getElementById('jbtLoginForm');
+ const loginUsername=loginForm?.querySelector('#jbtLoginUsername')||document.getElementById('jbtLoginUsername');
+ const loginPassword=loginForm?.querySelector('#jbtLoginPassword')||document.getElementById('jbtLoginPassword');
+ const loginCancel=loginForm?.querySelector('#jbtLoginCancel')||document.getElementById('jbtLoginCancel');
+ const loginSubmit=loginForm?.querySelector('#jbtLoginSubmit')||document.getElementById('jbtLoginSubmit');
+ const loginMode=loginForm?.querySelector('#jbtLoginMode');
+ const signupNameWrap=loginForm?.querySelector('#jbtSignupNameWrap');
+ const signupName=loginForm?.querySelector('#jbtSignupName');
+ let isSignupMode=false;
  const PENDING_KEY='__JBT_CLOUD_PENDING_V1__';
  let db=null,auth=null,user=null,unsubscribe=null,ready=false,applyingRemote=false;
  let pending={};
@@ -4394,33 +4399,51 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
    else{user=null;ready=false;refreshBtn.disabled=true;if(unsubscribe){unsubscribe();unsubscribe=null;}loginBtn.textContent='Sign in with Username';status('Cloud sync not connected');}
   });
   refreshBtn.addEventListener('click',refreshCloudNow);
-  function closeLoginDialog(){loginModal.style.display='none';loginPassword.value='';}
-  function openLoginDialog(){loginUsername.value='';loginPassword.value='';loginModal.style.display='flex';setTimeout(()=>loginUsername.focus(),50);}
-  loginCancel.addEventListener('click',closeLoginDialog);
-  loginModal.addEventListener('click',e=>{if(e.target===loginModal)closeLoginDialog();});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&loginModal.style.display==='flex')closeLoginDialog();});
+  function closeLoginDialog(){if(loginModal)loginModal.style.display='none';if(loginPassword)loginPassword.value='';}
+  function openLoginDialog(){if(!loginModal||!loginForm){status('Login screen is missing. Reload SmartDesk.');return;}loginUsername.value='';loginPassword.value='';isSignupMode=false;if(loginMode)loginMode.textContent='New here? Create an account';if(signupNameWrap)signupNameWrap.style.display='none';loginSubmit.textContent='Sign in';loginModal.style.display='flex';setTimeout(()=>loginUsername.focus(),50);}
+  if(loginCancel)loginCancel.addEventListener('click',closeLoginDialog);
+  if(loginModal)loginModal.addEventListener('click',e=>{if(e.target===loginModal&&auth.currentUser)closeLoginDialog();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&loginModal&&loginModal.style.display==='flex'&&auth.currentUser)closeLoginDialog();});
+  if(loginMode)loginMode.addEventListener('click',()=>{
+   isSignupMode=!isSignupMode;
+   if(signupNameWrap)signupNameWrap.style.display=isSignupMode?'block':'none';
+   loginSubmit.textContent=isSignupMode?'Create account':'Sign in';
+   loginMode.textContent=isSignupMode?'Already have an account? Sign in':'New here? Create an account';
+   if(loginPassword)loginPassword.autocomplete=isSignupMode?'new-password':'current-password';
+  });
   loginForm.addEventListener('submit',async e=>{
    e.preventDefault();
    const username=(loginUsername.value||'').trim().toLowerCase();
    const password=loginPassword.value||'';
-   if(!/^[a-z0-9._-]+$/.test(username)){status('Username: use letters, numbers, dot, underscore or hyphen');loginUsername.focus();return;}
-   if(!password){status('Enter your password');loginPassword.focus();return;}
-   // Firebase Email/Password requires an email identifier. Staff enter only
-   // their username; each account is provisioned in Firebase with this alias.
+   const displayName=(signupName?.value||username).trim();
+   if(!/^[a-z0-9._-]{3,32}$/.test(username)){status('Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen');loginUsername.focus();return;}
+   if(password.length<6){status('Password must contain at least 6 characters');loginPassword.focus();return;}
    const email=username+'@users.jai-bharattimbers.com';
-   status('Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
-   try{await auth.signInWithEmailAndPassword(email,password);closeLoginDialog();}
-   catch(err){
-    console.error('JBT username sign-in:',err);
+   status(isSignupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
+   try{
+    if(isSignupMode){
+     const credential=await auth.createUserWithEmailAndPassword(email,password);
+     await credential.user.updateProfile({displayName:displayName||username});
+     if(signupNameWrap)signupNameWrap.style.display='none';
+     closeLoginDialog();
+    }else{
+     await auth.signInWithEmailAndPassword(email,password);
+     closeLoginDialog();
+    }
+   }catch(err){
+    console.error('JBT username authentication:',err);
     const messages={
      'auth/invalid-credential':'Incorrect username or password. Check both and try again.',
-     'auth/user-not-found':'This username has not been created in Firebase Authentication yet.',
+     'auth/user-not-found':'This username has not been created yet. Choose Create an account first if you are a new user.',
      'auth/wrong-password':'Incorrect username or password.',
      'auth/invalid-email':'Username mapping is invalid. Contact the administrator.',
+     'auth/email-already-in-use':'This username is already registered. Sign in instead.',
+     'auth/weak-password':'Password must contain at least 6 characters.',
+     'auth/operation-not-allowed':'Firebase Email/Password sign-in is disabled. Enable it in Firebase Authentication settings.',
      'auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.',
      'auth/network-request-failed':'Internet connection failed. Connect to the internet to sign in.'
     };
-    status(messages[err.code]||('Sign-in failed: '+(err.code||err.message||'try again')));
+    status(messages[err.code]||('Authentication failed: '+(err.code||err.message||'try again')));
    }finally{loginSubmit.disabled=false;loginBtn.disabled=false;}
   });
   loginBtn.addEventListener('click',async()=>{
