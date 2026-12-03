@@ -4383,9 +4383,18 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
   try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore();}
   catch(e){console.error(e);status('Firebase setup error');return;}
   loadPending();
+  let loginInProgress=false;
   auth.onAuthStateChanged(u=>{
-   if(u){closeLoginDialog();startSync(u);}
-   else{user=null;ready=false;refreshBtn.disabled=true;if(unsubscribe){unsubscribe();unsubscribe=null;}loginBtn.textContent='Sign in / Sign up';status('Cloud sync not connected');if(loginModal)loginModal.style.display='flex';}
+   if(u){
+    closeLoginDialog();
+    if(!user||user.uid!==u.uid||!ready)startSync(u);
+   }else{
+    user=null;ready=false;refreshBtn.disabled=true;
+    if(unsubscribe){unsubscribe();unsubscribe=null;}
+    loginBtn.textContent='Sign in / Sign up';
+    status('Cloud sync not connected');
+    if(!loginInProgress&&loginModal)loginModal.style.display='flex';
+   }
   });
   refreshBtn.addEventListener('click',refreshCloudNow);
   function closeLoginDialog(){if(loginModal)loginModal.style.display='none';if(loginPassword)loginPassword.value='';}
@@ -4408,17 +4417,19 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
    if(!/^[a-z0-9._-]{3,32}$/.test(username)){status('Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen');loginUsername.focus();return;}
    if(password.length<6){status('Password must contain at least 6 characters');loginPassword.focus();return;}
    const email=username+'@users.jai-bharattimbers.com';
-   status(isSignupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
+   status(isSignupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;loginInProgress=true;
    try{
+    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    let credential;
     if(isSignupMode){
-     const credential=await auth.createUserWithEmailAndPassword(email,password);
+     credential=await auth.createUserWithEmailAndPassword(email,password);
      await credential.user.updateProfile({displayName:displayName||username});
      if(signupNameWrap)signupNameWrap.style.display='none';
-     closeLoginDialog();
     }else{
-     await auth.signInWithEmailAndPassword(email,password);
-     closeLoginDialog();
+     credential=await auth.signInWithEmailAndPassword(email,password);
     }
+    closeLoginDialog();
+    if(credential&&credential.user)startSync(credential.user);
    }catch(err){
     console.error('JBT username authentication:',err);
     const messages={
@@ -4433,7 +4444,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
      'auth/network-request-failed':'Internet connection failed. Connect to the internet to sign in.'
     };
     status(messages[err.code]||('Authentication failed: '+(err.code||err.message||'try again')));
-   }finally{loginSubmit.disabled=false;loginBtn.disabled=false;}
+   }finally{loginInProgress=false;loginSubmit.disabled=false;loginBtn.disabled=false;if(auth.currentUser)closeLoginDialog();}
   });
   loginBtn.addEventListener('click',async()=>{
    try{if(auth.currentUser){await auth.signOut();return;}openLoginDialog();}
