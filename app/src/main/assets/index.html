@@ -2137,6 +2137,18 @@ function applyDraftToCurrentBill(draft, remote=false){
  if(!draft||typeof draft!=='object')return false;
  const hasContent=(draft.items&&draft.items.length)||draft.customerName||draft.productName||draft.quantity||draft.rate;
  if(!hasContent)return false;
+ // Never let another device's different/new bill replace a bill being created here.
+ // Live updates remain enabled when both devices are editing the same saved bill.
+ if(remote){
+  const localHasWork=!!((items&&items.length)||
+   document.getElementById('customerName').value.trim()||
+   document.getElementById('productName').value.trim()||
+   document.getElementById('quantity').value.trim()||
+   document.getElementById('rate').value.trim());
+  const localRecordId=savedRecordId||null;
+  const remoteRecordId=draft.savedRecordId||null;
+  if(localHasWork&&localRecordId!==remoteRecordId)return false;
+ }
  // Preserve the field currently being edited so a live update from another
  // computer does not interrupt typing on this computer.
  const active=document.activeElement;
@@ -3392,7 +3404,7 @@ if(existingRecord){
 
  if(isNewRecord){
   nextCounter=Number(localStorage.getItem(key("invoiceCounter"))||0)+1;
-  recordId=currentFirm+"_"+nextCounter;
+  recordId=currentFirm+"_"+nextCounter+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8);
   invoice=(currentFirm==="JBT"?"JBT-":"KT-")+String(nextCounter).padStart(4,"0");
  }
 
@@ -4180,7 +4192,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
   if(typeof v!=='string')return false;
   if(v.length>700000){status('One item is too large to sync');return false;}
   try{await refFor(k).set({key:k,value:v,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});return true;}
-  catch(e){console.error('JBT cloud write:',e);status('Waiting to sync: '+(e.code||'offline'));return false;}
+  catch(e){console.error('JBT cloud write:',e);queueChange(k,v);status('Waiting to sync: '+(e.code||'offline'));return false;}
  }
  async function removeKey(k){
   if(!ready||applyingRemote||!shouldSync(k))return false;
