@@ -59,11 +59,25 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        hideSystemStatusBar();
         // Use one HTTPS origin for bundled and downloaded HTML so localStorage is preserved.
         webView.loadDataWithBaseURL(APP_BASE_URL, readStartupHtml(), "text/html", "UTF-8", null);
         checkForAppUpdate(); // silent download; apply on the next launch
     }
 
+
+    // Hide the Android status bar (clock, notifications and battery) while SmartDesk is open.
+    // Android may temporarily reveal system bars on an edge swipe; IMMERSIVE_STICKY hides them again.
+    private void hideSystemStatusBar() {
+        getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN, android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        final int flags = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemStatusBar();
+    }
 
     private String readStartupHtml() {
         File cached = new File(getFilesDir(), "smartdesk_latest.html");
