@@ -4233,17 +4233,33 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
  function savePending(){try{rawSet.call(localStorage,PENDING_KEY,JSON.stringify(pending));}catch(e){status('Could not save offline sync queue');}}
  function loadPending(){try{pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'{}')||{};}catch(e){pending={};}}
  function queueChange(k,v){pending[k]=v===null?{deleted:true}:{value:v};savePending();}
+ const writeChains=new Map();
+ function enqueueLatestKey(k){
+  const previous=writeChains.get(k)||Promise.resolve(true);
+  const task=previous.catch(()=>false).then(async()=>{
+   if(!ready||applyingRemote||!shouldSync(k))return false;
+   const latest=localStorage.getItem(k);
+   if(latest===null){await refFor(k).delete();return true;}
+   if(latest.length>700000){status('One item is too large to sync');return false;}
+   await refFor(k).set({key:k,value:latest,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   return true;
+  }).catch(e=>{
+   queueChange(k,localStorage.getItem(k));
+   console.error('JBT cloud sync write:',e);
+   status('Waiting to sync: '+(e.code||'offline'));
+   return false;
+  });
+  writeChains.set(k,task);
+  return task;
+ }
  async function pushKey(k,v){
   if(!ready||applyingRemote||!shouldSync(k))return false;
   if(typeof v!=='string')return false;
-  if(v.length>700000){status('One item is too large to sync');return false;}
-  try{await refFor(k).set({key:k,value:v,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});return true;}
-  catch(e){console.error('JBT cloud write:',e);queueChange(k,v);status('Waiting to sync: '+(e.code||'offline'));return false;}
+  return enqueueLatestKey(k);
  }
  async function removeKey(k){
   if(!ready||applyingRemote||!shouldSync(k))return false;
-  try{await refFor(k).delete();return true;}
-  catch(e){console.error('JBT cloud delete:',e);status('Delete waiting to sync');return false;}
+  return enqueueLatestKey(k);
  }
  function localKeys(){const a=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&shouldSync(k))a.push(k);}return a;}
  function mergeBillRecords(localValue,cloudValue){
@@ -6718,327 +6734,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   <div class="jbt-login-actions"><button id="jbtProfileCancel" type="button">Cancel</button><button id="jbtProfileSave" type="submit">Save profile</button></div>
  </form>
 </div>
-<script>
-(function(){
- 'use strict';
- const firebaseConfig={
-  apiKey:"AIzaSyDYPjXAM1wFC8UyZU4I7xk0pU_eTlCO-j4",
-  authDomain:"jai-bharat-timbers.firebaseapp.com",
-  projectId:"jai-bharat-timbers",
-  storageBucket:"jai-bharat-timbers.firebasestorage.app",
-  messagingSenderId:"155594520250",
-  appId:"1:155594520250:web:8c4f309f3de29d4ea5b483",
-  measurementId:"G-CRD33T2SEQ"
- };
- const statusEl=document.getElementById('jbtCloudStatus');
- const loginBtn=document.getElementById('jbtCloudLogin');
- const refreshBtn=document.getElementById('jbtCloudRefresh');
- const loginModal=document.getElementById('jbtLoginModal');
- const loginForm=document.getElementById('jbtLoginForm');
- const loginUsername=document.getElementById('jbtLoginUsername');
- const loginPassword=document.getElementById('jbtLoginPassword');
- const loginCancel=document.getElementById('jbtLoginCancel');
- const loginSubmit=document.getElementById('jbtLoginSubmit');
- const loginMode=document.getElementById('jbtLoginMode');
- const signupNameWrap=document.getElementById('jbtSignupNameWrap');
- const signupName=document.getElementById('jbtSignupName');
- const accountName=document.getElementById('jbtAccountName');
- const accountSub=document.getElementById('jbtAccountSub');
- const accountAvatar=document.getElementById('jbtAccountAvatar');
- const logoutBtn=document.getElementById('jbtCloudLogout');
- const editProfileBtn=document.getElementById('jbtProfileEdit');
- const profileModal=document.getElementById('jbtProfileModal');
- const profileForm=document.getElementById('jbtProfileForm');
- const profileNameInput=document.getElementById('jbtProfileNameInput');
- const profilePasswordInput=document.getElementById('jbtProfileNewPassword');
- const profileCancel=document.getElementById('jbtProfileCancel');
- const profileSave=document.getElementById('jbtProfileSave');
- let signupMode=false,gatePassed=false,offlineSession=false;
- const OFFLINE_LOGIN_KEY='__JBT_OFFLINE_LOGIN_V1__';
- const PENDING_KEY='__JBT_CLOUD_PENDING_V1__';
- async function offlineDigest(password,salt){
-  const enc=new TextEncoder();
-  const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:180000,hash:'SHA-256'},key,256);
-  return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
- }
- async function cacheOfflineLogin(username,password,displayName){
-  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const hash=await offlineDigest(password,salt);
-  localStorage.setItem(OFFLINE_LOGIN_KEY,JSON.stringify({username,salt,hash,displayName:displayName||username,updatedAt:Date.now()}));
- }
- async function verifyOfflineLogin(username,password){
-  try{const c=JSON.parse(localStorage.getItem(OFFLINE_LOGIN_KEY)||'null');if(!c||c.username!==username||!c.salt||!c.hash)return null;const h=await offlineDigest(password,c.salt);return h===c.hash?c:null;}catch(e){return null;}
- }
- function enterOffline(c){gatePassed=true;offlineSession=true;user=null;ready=false;loginModal.style.display='none';loginPassword.value='';paintAccount({email:c.username+'@offline.local',displayName:c.displayName||c.username});if(refreshBtn)refreshBtn.disabled=true;status('Offline login accepted ✓ Bills are saved on this PC and will sync after internet returns and you sign in.');}
- function enterOnline(u){if(!u)return;gatePassed=true;offlineSession=false;loginModal.style.display='none';user=u;paintAccount(u);startSync(u);}
 
- let db=null,auth=null,user=null,unsubscribe=null,ready=false,applyingRemote=false;
- let pending={};
- function status(s){if(statusEl)statusEl.textContent=s;}
- function paintAccount(u){const signed=!!u;const display=(u&&u.displayName)||((u&&u.email||'').split('@')[0])||'SmartDesk User';if(accountName)accountName.textContent=signed?display:'Not signed in';if(accountSub)accountSub.textContent=signed?'Signed in · Cloud account':'Sign in to sync your data';if(accountAvatar)accountAvatar.textContent=signed?(display.trim().charAt(0).toUpperCase()||'♙'):'♙';if(loginBtn){loginBtn.textContent=signed?'Account connected':'Sign in / Sign up';loginBtn.style.display=signed?'none':'';}if(logoutBtn)logoutBtn.style.display=signed?'block':'none';if(editProfileBtn)editProfileBtn.style.display=signed?'block':'none';}
- function shouldSync(k){return /^jaiV\d+_/.test(k)||/^JBT_QUICK_LISTS_/.test(k);}
- function docId(k){return btoa(unescape(encodeURIComponent(k))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
- function keyFromDocId(id){try{let b=id.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)));}catch(e){return null;}}
- function refFor(k){return db.collection('smartdeskUsers').doc(user.uid).collection('data').doc(docId(k));}
- const rawSet=Storage.prototype.setItem;
- const rawRemove=Storage.prototype.removeItem;
- function savePending(){try{rawSet.call(localStorage,PENDING_KEY,JSON.stringify(pending));}catch(e){status('Could not save offline sync queue');}}
- function loadPending(){try{pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'{}')||{};}catch(e){pending={};}}
- function queueChange(k,v){pending[k]=v===null?{deleted:true}:{value:v};savePending();}
- const writeChains=new Map();
- function enqueueLatestKey(k){
-  const previous=writeChains.get(k)||Promise.resolve(true);
-  const task=previous.catch(()=>false).then(async()=>{
-   if(!ready||applyingRemote||!shouldSync(k))return false;
-   const latest=localStorage.getItem(k);
-   if(latest===null){
-    await refFor(k).delete();
-    if(pending[k]&&pending[k].deleted){delete pending[k];savePending();}
-    return true;
-   }
-   if(latest.length>700000){status('One item is too large to sync');return false;}
-   await refFor(k).set({key:k,value:latest,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-   if(pending[k]&&!pending[k].deleted&&pending[k].value===latest){delete pending[k];savePending();}
-   return true;
-  }).catch(e=>{
-   queueChange(k,localStorage.getItem(k));
-   console.error('JBT cloud sync write:',e);
-   status('Waiting to sync: '+(e.code||'offline'));
-   return false;
-  });
-  writeChains.set(k,task);
-  return task;
- }
- async function pushKey(k,v){if(!ready||applyingRemote||!shouldSync(k))return false;return enqueueLatestKey(k);}
- async function removeKey(k){if(!ready||applyingRemote||!shouldSync(k))return false;return enqueueLatestKey(k);}
-
- function localKeys(){const a=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&shouldSync(k))a.push(k);}return a;}
- function mergeBillRecords(localValue,cloudValue){
-  let local=[],cloud=[];try{local=JSON.parse(localValue||'[]');}catch(e){}try{cloud=JSON.parse(cloudValue||'[]');}catch(e){}
-  if(!Array.isArray(local)||!Array.isArray(cloud))return cloudValue;
-  const merged=new Map();
-  // Cloud copy wins for an existing bill ID (it may contain later edits); local-only bills are retained.
-  cloud.forEach((r,i)=>{if(r&&typeof r==='object'){const id=String(r.id||r.invoice||('cloud-'+i));merged.set(id,r);}});
-  local.forEach((r,i)=>{if(r&&typeof r==='object'){const id=String(r.id||r.invoice||('local-'+i));if(!merged.has(id))merged.set(id,r);}});
-  return JSON.stringify(Array.from(merged.values()));
- }
- function readDeletedBills(){try{return new Set(JSON.parse(localStorage.getItem(key('deletedBills'))||'[]').map(String));}catch(e){return new Set();}}
- function filterDeletedBills(value){let a=[];try{a=JSON.parse(value||'[]');}catch(e){}if(!Array.isArray(a))return value;const gone=readDeletedBills();return JSON.stringify(a.filter(r=>r&&!gone.has(String(r.id||r.invoice||''))));}
- function refreshVisibleData(){try{if(typeof showHistory==='function')showHistory();if(typeof updateDashboard==='function')updateDashboard();if(typeof updateCreditViewer==='function')updateCreditViewer();if(typeof refreshAccounting==='function')refreshAccounting();}catch(e){console.warn('JBT refresh UI:',e);}}
- async function refreshCloudNow(){
-  if(!ready||!user||!navigator.onLine){status('Connect to cloud before refreshing');return;}
-  refreshBtn.disabled=true;status('Refreshing cloud data…');
-  try{
-   const col=db.collection('smartdeskUsers').doc(user.uid).collection('data');
-   const snap=await col.get({source:'server'});const cloud=new Map();snap.forEach(d=>{const x=d.data();const k=(x&&x.key)||keyFromDocId(d.id);if(k&&shouldSync(k)&&x&&typeof x.value==='string')cloud.set(k,x.value);});
-   applyingRemote=true;
-   try{
-    // Merge deletion markers first, then filter the bill records.
-    const tombKey=key('deletedBills');const cloudGone=cloud.get(tombKey);if(cloudGone!==undefined&&!Object.prototype.hasOwnProperty.call(pending,tombKey)){let localGone=[];try{localGone=JSON.parse(localStorage.getItem(tombKey)||'[]');}catch(e){}let remoteGone=[];try{remoteGone=JSON.parse(cloudGone||'[]');}catch(e){}const mergedGone=Array.from(new Set([...(Array.isArray(localGone)?localGone:[]),...(Array.isArray(remoteGone)?remoteGone:[])].map(String)));rawSet.call(localStorage,tombKey,JSON.stringify(mergedGone));}
-    for(const [k,v] of cloud){if(Object.prototype.hasOwnProperty.call(pending,k))continue;const local=localStorage.getItem(k);let next=v;if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);if(/_records$/.test(k))next=filterDeletedBills(next);rawSet.call(localStorage,k,next);}
-    // Ensure locally-created tombstones reach cloud.
-    const localTomb=localStorage.getItem(tombKey);if(localTomb!==null&&!cloud.has(tombKey))queueChange(tombKey,localTomb);
-   }finally{applyingRemote=false;}
-   await flushPending();refreshVisibleData();status('Cloud refreshed ✓');
-  }catch(e){console.error('JBT manual cloud refresh:',e);status('Refresh failed: '+(e.code||'check internet'));}
-  finally{refreshBtn.disabled=!ready;}
- }
- async function flushPending(){
-  if(!ready||!navigator.onLine)return;
-  const keys=Object.keys(pending);
-  for(const k of keys){
-   const item=pending[k];
-   const ok=item&&item.deleted?await removeKey(k):await pushKey(k,item&&item.value);
-   if(ok){delete pending[k];savePending();}
-  }
- }
- async function startSync(u){
-  user=u;paintAccount(u);ready=false;if(unsubscribe){unsubscribe();unsubscribe=null;}
-  loadPending();
-  status('Connecting cloud…');loginBtn.textContent='Sign out';
-  const col=db.collection('smartdeskUsers').doc(user.uid).collection('data');
-  let firstSnapshotHandled=false;
-  unsubscribe=col.onSnapshot(async snap=>{
-   if(!firstSnapshotHandled){
-    firstSnapshotHandled=true;
-    const cloudKeys=new Set(),cloudData=new Map();
-    snap.forEach(d=>{const x=d.data();if(x&&typeof x.key==='string'&&shouldSync(x.key)&&typeof x.value==='string'){cloudKeys.add(x.key);cloudData.set(x.key,x.value);}});
-    applyingRemote=true;
-    try{
-     // Tombstones are merged before bill records so an old cloud copy cannot resurrect a deleted bill.
-     const tombKey=key('deletedBills'),localGoneRaw=localStorage.getItem(tombKey)||'[]',cloudGoneRaw=cloudData.get(tombKey)||'[]';
-     let lg=[],cg=[];try{lg=JSON.parse(localGoneRaw);}catch(e){}try{cg=JSON.parse(cloudGoneRaw);}catch(e){}
-     const mergedGone=Array.from(new Set([...(Array.isArray(lg)?lg:[]),...(Array.isArray(cg)?cg:[])].map(String)));
-     if(mergedGone.length||cloudData.has(tombKey))rawSet.call(localStorage,tombKey,JSON.stringify(mergedGone));
-     for(const [k,v] of cloudData){
-      if(Object.prototype.hasOwnProperty.call(pending,k))continue;
-      const local=localStorage.getItem(k);let next=v;
-      if(/_records$/.test(k)&&local!==null)next=mergeBillRecords(local,v);
-      if(/_records$/.test(k))next=filterDeletedBills(next);
-      if(local!==next){rawSet.call(localStorage,k,next);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,next);}
-      if(next!==v)queueChange(k,next);
-     }
-    }finally{applyingRemote=false;}
-    ready=true;
-    // Upload local records not present in cloud, then replay offline changes.
-    for(const k of localKeys()){
-     if(!cloudKeys.has(k)&&!Object.prototype.hasOwnProperty.call(pending,k)){
-      await pushKey(k,localStorage.getItem(k));
-     }
-    }
-    await flushPending();
-    // The application loads its history before Firebase's first snapshot.
-    // Refresh visible data after the initial cloud download has completed.
-    try{
-     if(typeof showHistory==='function')showHistory();
-     if(typeof updateDashboard==='function')updateDashboard();
-     if(typeof updateCreditViewer==='function')updateCreditViewer();
-     if(typeof refreshAccounting==='function')refreshAccounting();
-    }catch(refreshError){console.warn('JBT initial cloud UI refresh:',refreshError);}
-    refreshBtn.disabled=false;
-    status('Cloud sync active ✓');
-    return;
-   }
-   let recordsChanged=false;
-   applyingRemote=true;
-   try{
-    snap.docChanges().forEach(ch=>{
-     const x=ch.doc.data();
-     const k=(x&&x.key)||keyFromDocId(ch.doc.id);
-     if(!k||!shouldSync(k)||Object.prototype.hasOwnProperty.call(pending,k))return;
-     if(ch.type==='removed')rawRemove.call(localStorage,k);
-     else if(x&&typeof x.value==='string'){
-      const previous=localStorage.getItem(k);
-      if(previous!==x.value){rawSet.call(localStorage,k,x.value);if((/_currentDraft$/.test(k)||k.includes("_liveDraft_"))&&typeof window.jbtHandleRemoteDraft==='function')window.jbtHandleRemoteDraft(k,x.value);}
-     }
-     if(/_records$/.test(k))recordsChanged=true;
-     if(k===key('deletedBills'))recordsChanged=true;
-    });
-   }finally{applyingRemote=false;}
-   if(recordsChanged){for(const k of localKeys()){if(/_records$/.test(k)){const old=localStorage.getItem(k),filtered=filterDeletedBills(old);if(filtered!==old)rawSet.call(localStorage,k,filtered);}}}
-   // Firestore updates localStorage but does not fire the same-tab storage event.
-   // Explicitly redraw the bill history and dependent summaries when records change.
-   if(recordsChanged){
-    try{
-     if(typeof showHistory==='function')showHistory();
-     if(typeof updateDashboard==='function')updateDashboard();
-     if(typeof updateCreditViewer==='function')updateCreditViewer();
-     if(typeof refreshAccounting==='function')refreshAccounting();
-    }catch(refreshError){console.warn('JBT live cloud UI refresh:',refreshError);}
-   }
-   status('Live cloud sync ✓');
-  },e=>{console.error('JBT cloud listener:',e);ready=false;status('Cloud access blocked: '+(e.code||'check rules'));});
- }
- function init(){
-  if(!window.firebase){status('Firebase library failed to load');return;}
-  try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore();}
-  catch(e){console.error(e);status('Firebase setup error');return;}
-  loadPending();
-  auth.onAuthStateChanged(u=>{
-   // Keep the Firebase LOCAL session signed in across ordinary app restarts.
-   // A remote PAUSE explicitly signs out and sets the maintenance flag.
-   if(localStorage.getItem('JBT_MAINTENANCE_ACTIVE')==='1'){
-    gatePassed=false;offlineSession=false;user=null;ready=false;
-    loginModal.style.display='none';paintAccount(null);refreshBtn.disabled=true;
-    if(unsubscribe){unsubscribe();unsubscribe=null;}
-    status('SmartDesk paused by administrator.');return;
-   }
-   if(u){enterOnline(u);return;}
-   loginModal.style.display='flex';user=null;ready=false;paintAccount(null);refreshBtn.disabled=true;
-   if(unsubscribe){unsubscribe();unsubscribe=null;}
-   loginBtn.textContent='Sign in with Username';
-   status(navigator.onLine?'Please sign in to SmartDesk.':'Offline: sign in with a username previously verified on this PC.');
-   setTimeout(()=>loginUsername.focus(),100);
-  });
-  refreshBtn.addEventListener('click',refreshCloudNow);
-  function closeLoginDialog(){if(!auth||!auth.currentUser){loginModal.style.display='flex';return;}loginModal.style.display='none';loginPassword.value='';}
-  function openLoginDialog(){signupMode=false;signupNameWrap.style.display='none';signupName.required=false;loginSubmit.textContent='Sign in';loginMode.textContent='New here? Create an account';document.getElementById('jbtLoginTitle').textContent='SmartDesk Sign In';loginUsername.value='';loginPassword.value='';loginModal.style.display='flex';setTimeout(()=>loginUsername.focus(),50);}
-  loginMode.addEventListener('click',()=>{signupMode=!signupMode;signupNameWrap.style.display=signupMode?'block':'none';signupName.required=signupMode;loginSubmit.textContent=signupMode?'Create account':'Sign in';loginMode.textContent=signupMode?'Already have an account? Sign in':'New here? Create an account';document.getElementById('jbtLoginTitle').textContent=signupMode?'Create SmartDesk Account':'SmartDesk Sign In';if(signupMode)signupName.focus();});
-  loginCancel.addEventListener('click',closeLoginDialog);
-  loginModal.addEventListener('click',e=>{if(e.target===loginModal&&!auth?.currentUser){e.preventDefault();loginModal.style.display='flex';}});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&loginModal.style.display==='flex'&&!auth?.currentUser){e.preventDefault();e.stopPropagation();}if(e.key==='Escape'&&profileModal.style.display==='flex')closeProfileDialog();},true);
-  loginForm.addEventListener('submit',async e=>{
-   e.preventDefault();
-   const username=(loginUsername.value||'').trim().toLowerCase();
-   const password=loginPassword.value||'';
-   const fullName=(signupName.value||'').trim();
-   if(!/^[a-z0-9._-]+$/.test(username)){status('Username: use letters, numbers, dot, underscore or hyphen');loginUsername.focus();return;}
-   if(!password||password.length<6){status('Password must contain at least 6 characters');loginPassword.focus();return;}
-   if(signupMode&&!fullName){status('Enter your name');signupName.focus();return;}
-   const email=username+'@users.jai-bharattimbers.com';
-   status(signupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
-   try{
-    if(!navigator.onLine){
-     if(signupMode)throw Object.assign(new Error('Creating an account requires internet.'),{code:'auth/network-request-failed'});
-     const cached=await verifyOfflineLogin(username,password);
-     if(!cached)throw Object.assign(new Error('Offline login is available only for a username and password previously verified online on this PC.'),{code:'auth/network-request-failed'});
-     enterOffline(cached);return;
-    }
-    if(signupMode){
-     const credential=await auth.createUserWithEmailAndPassword(email,password);
-     await credential.user.updateProfile({displayName:fullName});
-     await cacheOfflineLogin(username,password,fullName);
-     enterOnline(credential.user);status('Account created. Cloud sync starting…');
-    }else{
-     const credential=await auth.signInWithEmailAndPassword(email,password);
-     await cacheOfflineLogin(username,password,credential.user.displayName||username);
-     enterOnline(credential.user);
-    }
-   }
-   catch(err){
-    console.error('JBT username sign-in:',err);
-    if(!signupMode&&['auth/network-request-failed','auth/internal-error','unavailable'].includes(err.code)){
-     const cached=await verifyOfflineLogin(username,password);
-     if(cached){enterOffline(cached);return;}
-    }
-    const messages={
-     'auth/invalid-credential':'Incorrect username or password. Check both and try again.',
-     'auth/email-already-in-use':'This username is already registered. Please sign in.',
-     'auth/weak-password':'Choose a stronger password with at least 6 characters.',
-     'auth/user-not-found':'This username has not been created in Firebase Authentication yet.',
-     'auth/wrong-password':'Incorrect username or password.',
-     'auth/invalid-email':'Username mapping is invalid. Contact the administrator.',
-     'auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.',
-     'auth/network-request-failed':'Internet connection failed. Connect to the internet to sign in.'
-    };
-    status(messages[err.code]||('Sign-in failed: '+(err.code||err.message||'try again')));
-   }finally{loginSubmit.disabled=false;loginBtn.disabled=false;}
-  });
-  loginBtn.addEventListener('click',openLoginDialog);
-  logoutBtn.addEventListener('click',async()=>{try{gatePassed=false;offlineSession=false;await auth.signOut();user=null;ready=false;loginModal.style.display='flex';paintAccount(null);status('Signed out. Login is required to continue.');}catch(e){console.error('JBT sign-out:',e);status('Sign-out failed: '+(e.code||e.message||'try again'));}});
-  function openProfileDialog(){const u=auth.currentUser;if(!u)return;profileNameInput.value=u.displayName||((u.email||'').split('@')[0]);profilePasswordInput.value='';profileModal.style.display='flex';profileNameInput.focus();}
-  function closeProfileDialog(){profileModal.style.display='none';profilePasswordInput.value='';}
-  editProfileBtn.addEventListener('click',openProfileDialog);profileCancel.addEventListener('click',closeProfileDialog);profileModal.addEventListener('click',e=>{if(e.target===profileModal)closeProfileDialog();});
-  profileForm.addEventListener('submit',async e=>{e.preventDefault();const u=auth.currentUser;if(!u)return;const name=profileNameInput.value.trim(),newPass=profilePasswordInput.value;if(!name){status('Enter your display name');return;}if(newPass&&newPass.length<6){status('New password must be at least 6 characters');return;}profileSave.disabled=true;try{await u.updateProfile({displayName:name});if(newPass)await u.updatePassword(newPass);paintAccount(u);closeProfileDialog();status('Profile updated ✓');}catch(err){console.error('JBT profile update:',err);status(err.code==='auth/requires-recent-login'?'For password changes, log out and sign in again, then retry.':'Profile update failed: '+(err.code||err.message));}finally{profileSave.disabled=false;}});
-  const originalSet=Storage.prototype.setItem;
-  Storage.prototype.setItem=function(k,v){
-   originalSet.call(this,k,v);
-   if(this===localStorage&&shouldSync(String(k))&&!applyingRemote){
-    if(ready)pushKey(String(k),String(v));else queueChange(String(k),String(v));
-   }
-  };
-  const originalRemove=Storage.prototype.removeItem;
-  Storage.prototype.removeItem=function(k){
-   originalRemove.call(this,k);
-   if(this===localStorage&&shouldSync(String(k))&&!applyingRemote){
-    if(ready)removeKey(String(k));else queueChange(String(k),null);
-   }
-  };
-  window.addEventListener('storage',e=>{
-   if(e.storageArea===localStorage&&e.key&&shouldSync(e.key)){
-    if(e.newValue===null){if(ready)removeKey(e.key);else queueChange(e.key,null);}
-    else{if(ready)pushKey(e.key,e.newValue);else queueChange(e.key,e.newValue);}
-   }
-  });
-  window.addEventListener('online',async()=>{
-   if(gatePassed&&!offlineSession&&auth.currentUser){status('Internet back — syncing…');if(!ready)startSync(auth.currentUser);else await flushPending();}
-  });
-  window.addEventListener('offline',()=>status('Offline — changes saved on this device'));
-  if(!navigator.onLine)status('Offline — changes saved on this device');
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
-})();</script>
 
 <!-- JBT SMARTDESK AI ASSISTANT: isolated add-on; existing modules and storage remain unchanged. -->
 <style id="jbt-ai-assistant-style">
