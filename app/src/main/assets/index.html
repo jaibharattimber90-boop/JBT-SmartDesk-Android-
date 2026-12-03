@@ -4480,13 +4480,25 @@ function showHistory(){
  const records=readData("records",[]).filter(record=>!record.isManualCredit);
  history.innerHTML="";
  const livePrefix="jaiV5_"+currentFirm+"_liveDraft_";
- const liveDrafts=[];
+ const liveDraftByInvoice=new Map();
+ const savedInvoiceNumbers=new Set(records.map(r=>String(r.invoice||"").trim()).filter(Boolean));
  for(let i=0;i<localStorage.length;i++){
   const k=localStorage.key(i);
   if(!k||!k.startsWith(livePrefix))continue;
-  try{const d=JSON.parse(localStorage.getItem(k)||"null");if(d&&d.draftId&&Date.now()-Number(d.updatedAt||0)<10*60*1000)liveDrafts.push(d);}catch(e){}
+  try{
+   const d=JSON.parse(localStorage.getItem(k)||"null");
+   if(!d||!d.draftId)continue;
+   const updated=Number(d.updatedAt||0);
+   if(!updated||Date.now()-updated>=10*60*1000)continue;
+   const invoice=String(d.invoiceNumber||"").trim();
+   if(invoice&&savedInvoiceNumbers.has(invoice))continue;
+   const identity=invoice?"invoice:"+invoice:"draft:"+d.draftId;
+   const previous=liveDraftByInvoice.get(identity);
+   if(!previous||updated>Number(previous.updatedAt||0))liveDraftByInvoice.set(identity,d);
+  }catch(e){}
  }
- liveDrafts.sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).forEach(d=>{
+ const liveDrafts=Array.from(liveDraftByInvoice.values()).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0));
+ liveDrafts.forEach(d=>{
   const row=document.createElement("div");row.className="history-row";
   const info=document.createElement("div");
   const dot=document.createElement("span");dot.textContent="●";dot.style.color="#16a34a";dot.style.marginRight="8px";dot.title="Someone is working on this bill";
