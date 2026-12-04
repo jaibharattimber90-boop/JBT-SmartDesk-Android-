@@ -6789,18 +6789,18 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   let t=String(value||'').normalize('NFKC').toLowerCase();
   // Common Hindi/English speech-recognition mis-hearings used in timber shops.
   const aliases=[
-   [/\\b(?:aai|ai|eye|i|aye)\\s*wood\\b|\\b(?:aai|ai|eye|i)wood\\b|\\bply\\s*wood\\b|\\bplywood\\b/gi,' plywood '],
-   [/\\bply\\b|प्लाईवुड|प्लाई/gi,' ply '],
-   [/\\blaminate\\b|\\blaminate\\b|\\bsunmica\\b|लैमिनेट|सनमाइका/gi,' laminate '],
-   [/\\bmm\\b|एमएम|मिलीमीटर/gi,' mm '],
-   [/\\bby\\b|बाय|गुणा/gi,' by '],
-   [/\\bki\\b|\\bka\\b|\\bke\\b|की|का|के/gi,' '],
-   [/\\bplease\\b|\\badd\\b|\\bitem\\b|\\bthis\\b|\\bthat\\b|\\buh\\b|\\bum\\b|\\ber\\b|\\bhmm\\b/gi,' '],
-   [/\\bquantity\\b|\\bqty\\b|पीस|नग/gi,' pieces '],
-   [/\\brupees?\\b|रुपये|रुपया/gi,' ']
+   [/\b(?:aai|ai|eye|i|aye)\s*wood\b|\b(?:aai|ai|eye|i)wood\b|\bply\s*wood\b|\bplywood\b/gi,' ply '],
+   [/\bply\b|प्लाईवुड|प्लाई/gi,' ply '],
+   [/\blaminate\b|\blaminate\b|\bsunmica\b|लैमिनेट|सनमाइका/gi,' laminate '],
+   [/\bmm\b|एमएम|मिलीमीटर/gi,' mm '],
+   [/\bby\b|बाय|गुणा/gi,' by '],
+   [/\bki\b|\bka\b|\bke\b|की|का|के/gi,' '],
+   [/\bplease\b|\badd\b|\bitem\b|\bthis\b|\bthat\b|\buh\b|\bum\b|\ber\b|\bhmm\b/gi,' '],
+   [/\bquantity\b|\bqty\b|पीस|नग/gi,' pieces '],
+   [/\brupees?\b|रुपये|रुपया/gi,' ']
   ];
   for(const [re,to] of aliases)t=t.replace(re,to);
-  return t.replace(/[,:;]+/g,' ').replace(/\\s+/g,' ').trim();
+  return t.replace(/[,:;]+/g,' ').replace(/\s+/g,' ').trim();
  }
  function parseItem(text){
   const raw=normalizeVoiceWords(text);
@@ -6825,7 +6825,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    const size=t.match(/(\d+(?:\.\d+)?)\s*(?:[*x×]|\bby\b)\s*(\d+(?:\.\d+)?)/i);
    const plyQtyMatch=t.match(/(\d+(?:\.\d+)?|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|उन्नीस|बीस)\s*(?:ply|प्लाई)(?:\s|$)/i);
    const thickness=t.match(/(\d+(?:\.\d+)?)\s*(?:mm|एमएम)(?:\s|$)/i);
-   const rateMatch=t.match(/(?:rate|price|दाम|रेट)\\s*(?:is|of|है|:)?\\s*₹?\\s*(\\d+(?:\\.\\d+)?)/i);
+   const rateMatch=t.match(/(?:rate|price|दाम|रेट)\s*(?:is|of|है|:)?\s*₹?\s*(\d+(?:\.\d+)?)/i);
    const quantity=plyQtyMatch?toNumber(plyQtyMatch[1]):null;
    const thick=thickness?thickness[1]+' MM':'PLYWOOD';
    return {category:'Plywood',name:thick,size:size?size[1]+'*'+size[2]:'',quantity:quantity,rate:rateMatch?Number(rateMatch[1]):null,rateUnit:'per sq.ft.'};
