@@ -455,7 +455,7 @@ public class MainActivity extends Activity {
         // while a Quick Product List or invoice preview is open.
         if (webView != null) {
             webView.evaluateJavascript(
-                "(function(){var ids=['jbtQplPrintPreviewOverlay','jbtInvoicePreviewOverlay'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el){el.remove();return 'closed';}}return 'none';})()",
+                "(function(){var ids=['jbtSeparateBillingResults','jbtSeparateBillingModal','jbtQplPrintPreviewOverlay','jbtInvoicePreviewOverlay'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el){el.remove();return 'closed';}}return 'none';})()",
                 value -> {
                     if ("\"closed\"".equals(value)) return;
                     continueBackNavigation();
