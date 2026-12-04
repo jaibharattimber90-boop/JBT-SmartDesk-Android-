@@ -1949,6 +1949,8 @@ let currentFirm="JBT";
 let items=[];
 let savedRecordId=null;
 let activeDraftId=null;
+let invoiceReservedForDraftId=null;
+let invoiceReservationPromise=null;
 let draftTimer=null;
 let loadingData=false;
 let subtotalManuallyEdited=false;
@@ -2118,6 +2120,7 @@ function saveDraft(){
   gstMode:document.getElementById("gstMode").value,
   adjustments:{roundOffMode:document.getElementById("roundOffMode").value,subtotal:numericField("subtotalInput"),cgst:numericField("cgstInput"),sgst:numericField("sgstInput"),igst:numericField("igstInput"),freight:numericField("freightInput"),labour:numericField("labourInput"),discount:numericField("discountInput"),otherCharges:numericField("otherChargesInput"),roundOff:numericField("roundOffInput"),total:numericField("grandTotal"),subtotalManuallyEdited,grandTotalManuallyEdited},
   savedRecordId:savedRecordId,
+  invoiceReserved:!!(activeDraftId&&invoiceReservedForDraftId===activeDraftId),
   sourceInvoice:pendingPdfImportSourceInvoice,
   draftId:ensureDraftId(),
   updatedAt:Date.now()
@@ -2133,16 +2136,45 @@ function saveDraft(){
  }
 }
 
+async function ensureCurrentInvoiceReserved(){
+ if(savedRecordId)return true;
+ const draftId=ensureDraftId();
+ if(invoiceReservedForDraftId===draftId)return true;
+ if(invoiceReservationPromise)return invoiceReservationPromise;
+ if(typeof window.jbtReserveInvoiceNumber!=='function')return false;
+ const promise=(async()=>{
+  const number=await window.jbtReserveInvoiceNumber(currentFirm);
+  if(activeDraftId!==draftId)return false;
+  const prefix=currentFirm==="JBT"?"JBT-":"KT-";
+  document.getElementById("invoiceNumber").value=prefix+String(number).padStart(4,"0");
+  invoiceReservedForDraftId=draftId;
+  return true;
+ })();
+ invoiceReservationPromise=promise;
+ try{return await promise;}finally{if(invoiceReservationPromise===promise)invoiceReservationPromise=null;}
+}
 function scheduleDraft(){
  if(loadingData)return;
  clearTimeout(draftTimer);
  setStatus("Saving draft...");
- draftTimer=setTimeout(saveDraft,300);
+ draftTimer=setTimeout(async()=>{
+  try{
+   if(!invoiceReservedForDraftId||invoiceReservedForDraftId!==activeDraftId){
+    const reserved=await ensureCurrentInvoiceReserved();
+    if(!reserved){saveDraft();setStatus("Draft saved locally. Sign in and connect to reserve a shared invoice number.");return;}
+   }
+   saveDraft();
+  }catch(error){
+   saveDraft();
+   setStatus("Draft saved locally; shared invoice reservation failed: "+(error.code||error.message||"check connection"));
+  }
+ },300);
 }
 
 function clearDraft(){
  try{localStorage.removeItem(draftKey());if(activeDraftId)localStorage.removeItem(liveDraftKey(activeDraftId));}catch(e){}
  activeDraftId=null;
+ invoiceReservedForDraftId=null;
  setStatus("No unfinished draft.");
 }
 
@@ -2176,6 +2208,7 @@ function applyDraftToCurrentBill(draft, remote=false){
   items=Array.isArray(draft.items)?draft.items:[];
   activeDraftId=draft.draftId||activeDraftId||((draft.savedRecordId)?"bill_"+draft.savedRecordId:ensureDraftId());
   savedRecordId=draft.savedRecordId||null;
+  invoiceReservedForDraftId=draft.invoiceReserved===true?activeDraftId:null;
   pendingPdfImportSourceInvoice=draft.sourceInvoice||'';
   document.getElementById('customerName').value=draft.customerName||'';
   document.getElementById('customerMobile').value=draft.customerMobile||'';
@@ -4716,14 +4749,22 @@ function loadBill(id){
  window.scrollTo({top:0,behavior:"smooth"});
 }
 
-function newBill(){
+async function newBill(){
  if(!confirm("Start a new bill? Your current bill will be cleared."))return;
+ let reservedNumber;
+ try{
+  if(typeof window.jbtReserveInvoiceNumber!=="function")throw new Error("Cloud invoice service is not ready.");
+  reservedNumber=await window.jbtReserveInvoiceNumber(currentFirm);
+ }catch(error){
+  alert("A shared invoice number could not be reserved. Your current bill has been kept unchanged. Connect to the internet, make sure SmartDesk is signed in, and try again.\n\n"+(error.code||error.message||"Cloud unavailable"));
+  return;
+ }
  pendingPdfImportSourceInvoice="";
-
  clearDraft();
  items=[];
  savedRecordId=null;
  activeDraftId=ensureDraftId();
+ invoiceReservedForDraftId=activeDraftId;
  loadingData=true;
 
  document.getElementById("customerName").value="";
@@ -4740,14 +4781,15 @@ function newBill(){
  resetBillAdjustments();
  document.getElementById("gstMode").value="manual";
 
- loadInvoiceNumber();
+ const prefix=currentFirm==="JBT"?"JBT-":"KT-";
+ document.getElementById("invoiceNumber").value=prefix+String(reservedNumber).padStart(4,"0");
  renderBill();
  updateCalculation();
 
  loadingData=false;
  saveDraft();
  showHistory();
- setStatus("New bill started.");
+ setStatus("New bill started · "+document.getElementById("invoiceNumber").value);
 }
 
 /* AUTOMATIC DRAFT SAVING */
@@ -6511,6 +6553,38 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  function docId(k){return btoa(unescape(encodeURIComponent(k))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
  function keyFromDocId(id){try{let b=id.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)));}catch(e){return null;}}
  function refFor(k){return db.collection('smartdeskUsers').doc(user.uid).collection('data').doc(docId(k));}
+ window.jbtReserveInvoiceNumber=async function(firm){
+  if(!ready||!user||!navigator.onLine)throw Object.assign(new Error('Cloud sync is not ready. Sign in and connect to the internet.'),{code:'jbt/invoice-cloud-not-ready'});
+  firm=firm==='KT'?'KT':'JBT';
+  const counterKey='jaiV4_'+firm+'_invoiceCounter';
+  const recordsKey='jaiV4_'+firm+'_records';
+  const counterRef=refFor(counterKey),recordsRef=refFor(recordsKey);
+  const localCounter=Number(localStorage.getItem(counterKey)||0)||0;
+  const localRecords=localStorage.getItem(recordsKey)||'[]';
+  let localHighest=0;
+  function scanRecords(raw){try{const list=JSON.parse(raw||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);});}catch(e){}}
+  scanRecords(localRecords);
+  const livePrefix='jaiV5_'+firm+'_liveDraft_';
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i);if(!k||!k.startsWith(livePrefix))continue;
+   try{const d=JSON.parse(localStorage.getItem(k)||'null');const m=String(d&&d.invoiceNumber||'').match(/(\\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);}catch(e){}
+  }
+  let reserved=0;
+  await db.runTransaction(async tx=>{
+   const counterSnap=await tx.get(counterRef);
+   const recordsSnap=await tx.get(recordsRef);
+   const cloudCounter=counterSnap.exists?Number((counterSnap.data()||{}).value||0)||0:0;
+   const cloudRecords=recordsSnap.exists?(recordsSnap.data()||{}).value||'[]':'[]';
+   let highest=Math.max(localCounter,cloudCounter,localHighest);
+   try{const list=JSON.parse(cloudRecords||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\\d+)$/);if(m)highest=Math.max(highest,Number(m[1])||0);});}catch(e){}
+   reserved=highest+1;
+   tx.set(counterRef,{key:counterKey,value:String(reserved),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  });
+  applyingRemote=true;
+  try{rawSet.call(localStorage,counterKey,String(reserved));}finally{applyingRemote=false;}
+  delete pending[counterKey];savePending();
+  return reserved;
+ };
  const rawSet=Storage.prototype.setItem;
  const rawRemove=Storage.prototype.removeItem;
  function savePending(){try{rawSet.call(localStorage,PENDING_KEY,JSON.stringify(pending));}catch(e){status('Could not save offline sync queue');}}
@@ -6524,6 +6598,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   const previous=keyWriteChains.get(k)||Promise.resolve(true);
   const task=previous.catch(()=>false).then(async()=>{
    if(!ready||!user)return false;
+   if(/_invoiceCounter$/.test(k))return true;
    const ref=refFor(k);let committedValue=null;
    await db.runTransaction(async tx=>{
     const snap=await tx.get(ref);
@@ -6707,29 +6782,21 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    const email=username+'@users.jai-bharattimbers.com';
    status(signupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
    try{
-    try{if(auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(persistenceError){console.warn('Auth persistence unavailable:',persistenceError);}
-    if(false){
-     if(signupMode)throw Object.assign(new Error('Creating an account requires internet.'),{code:'auth/network-request-failed'});
-     const cached=await verifyOfflineLogin(username,password);
-     if(!cached)throw Object.assign(new Error('Offline login is available only for a username and password previously verified online on this PC.'),{code:'auth/network-request-failed'});
-     enterOffline(cached);return;
-    }
+    try{if(auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(persistenceError){console.warn('JBT auth persistence unavailable:',persistenceError);}
     if(signupMode){
      const credential=await auth.createUserWithEmailAndPassword(email,password);
-     await credential.user.updateProfile({displayName:fullName});
-     cacheOfflineLogin(username,password,fullName).catch(cacheError=>console.warn('Offline cache skipped:',cacheError));
-     enterOnline(credential.user);status('Account created. Cloud sync starting…');
+     try{await credential.user.updateProfile({displayName:fullName});}catch(profileError){console.warn('JBT initial profile update:',profileError);}
+     cacheOfflineLogin(username,password,fullName).catch(cacheError=>console.warn('JBT offline login cache skipped:',cacheError));
+     status('Account created. Connecting cloud…');
     }else{
      const credential=await auth.signInWithEmailAndPassword(email,password);
-     cacheOfflineLogin(username,password,credential.user.displayName||username).catch(cacheError=>console.warn('Offline cache skipped:',cacheError));
-     enterOnline(credential.user);
+     cacheOfflineLogin(username,password,credential.user.displayName||username).catch(cacheError=>console.warn('JBT offline login cache skipped:',cacheError));
+     status('Login successful. Connecting cloud…');
     }
-   }
-   catch(err){
+   }catch(err){
     console.error('JBT username sign-in:',err);
     if(!signupMode&&['auth/network-request-failed','auth/internal-error','unavailable'].includes(err.code)){
-     const cached=await verifyOfflineLogin(username,password);
-     if(cached){enterOffline(cached);return;}
+     try{const cached=await verifyOfflineLogin(username,password);if(cached){enterOffline(cached);return;}}catch(cacheError){console.warn('JBT offline login check failed:',cacheError);}
     }
     const messages={
      'auth/invalid-credential':'Incorrect username or password. Check both and try again.',
