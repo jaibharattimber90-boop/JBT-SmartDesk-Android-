@@ -6736,7 +6736,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  <div id="jbtAiMessages" aria-live="polite"></div>
  <div id="jbtAiComposer">
   <input id="jbtAiInput" type="text" autocomplete="off" placeholder="Ask about sales, stock or say an item…">
-  <div id="jbtAiControls"><button id="jbtAiMic" type="button" title="Speak">🎙 Speak</button><select id="jbtAiLang" aria-label="Voice language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select><button id="jbtAiSend" type="button">Send</button></div>
+  <div id="jbtAiControls"><button id="jbtAiMic" type="button" title="Speak">🎙 Speak</button><button id="jbtAiReadItems" type="button" title="Read product names and quantities">🔊 Read Items</button><select id="jbtAiLang" aria-label="Voice language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select><button id="jbtAiSend" type="button">Send</button></div>
   <div id="jbtAiStatus">Ready. Your business data stays in this SmartDesk installation.</div>
   <div id="jbtAiConfirm"></div>
  </div>
@@ -6747,7 +6747,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  const $=id=>document.getElementById(id);
  const panel=$('jbtAiPanel'),messages=$('jbtAiMessages'),input=$('jbtAiInput'),status=$('jbtAiStatus'),confirmBox=$('jbtAiConfirm');
  if(!panel||!messages||!input)return;
- let pendingItem=null,recognition=null,listening=false;
+ let pendingItem=null,pendingQplItem=null,recognition=null,listening=false;
  function say(text,who='bot'){
   const el=document.createElement('div');el.className='jbt-ai-msg '+(who==='user'?'jbt-ai-user':'jbt-ai-bot');el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;
  }
@@ -6960,7 +6960,42 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   say('Updated '+key+' for '+label+'. Line amount and bill total have been recalculated. Say “save changes” to store this update'+(savedRecordId?' in the saved bill.': ' in the current bill record.') );
   return true;
  }
+ function inQuickProductList(){const el=$('quickProductList');return !!(el&&el.style.display!=='none'&&getComputedStyle(el).display!=='none');}
+ function qplAddFromAI(p){
+  qplAddRow({name:p.name,size:p.size,qty:String(p.quantity),rate:String(p.rate)});
+  qplCalculateTotal();qplUpdateNumbers();
+  const statusEl=$('qplStatus');if(statusEl)statusEl.textContent='AI added '+p.name+' · '+p.size+' · Qty '+p.quantity+' · Rate ₹'+Number(p.rate).toFixed(2)+'. Tap Save List to keep it.';
+  say('Added '+p.name+', size '+p.size+', quantity '+p.quantity+', rate ₹'+Number(p.rate).toFixed(2)+' to Quick Product List. Tap Save List to store it.');
+  pendingQplItem=null;
+ }
+ function qplReadItemsAloud(){
+  const data=qplReadData(),items=(data.items||[]).filter(x=>String(x.name||'').trim()&&String(x.qty||'').trim());
+  if(!items.length){say('There are no product names and quantities to read yet.');return;}
+  const speech=items.map((x,i)=>(i+1)+'. '+String(x.name).trim()+', quantity '+String(x.qty).trim()).join('. ');
+  say('Reading product names and quantities only: '+items.map(x=>String(x.name).trim()+', quantity '+String(x.qty).trim()).join('; '));
+  try{
+   if(window.jbtAndroid&&typeof window.jbtAndroid.speakText==='function'){window.jbtAndroid.speakText(speech);return;}
+   if('speechSynthesis' in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(speech);u.lang=$('jbtAiLang')?.value||'en-IN';window.speechSynthesis.speak(u);return;}
+   status.textContent='Text-to-speech is unavailable on this device.';
+  }catch(e){status.textContent='Could not read the item list: '+(e.message||e);}
+ }
  function handle(text){const t=String(text||'').trim();if(!t)return;say(t,'user');
+  if(inQuickProductList()){
+   if(/^(?:read|speak|say)\s+(?:the\s+)?(?:whole\s+)?(?:item|product)\s*list$|^(?:read|speak)\s+items?$/i.test(t)){qplReadItemsAloud();return;}
+   if(pendingQplItem){
+    if(/^(?:cancel|stop|रद्द)$/i.test(t)){pendingQplItem=null;say('Okay, cancelled the Quick Product List item.');return;}
+    const value=Number((t.match(/\d+(?:\.\d+)?/)||[])[0]);
+    if(!Number.isFinite(value)||value<=0){say('Please tell me a valid number.');return;}
+    if(pendingQplItem.missing==='quantity'){pendingQplItem.quantity=value;pendingQplItem.missing='rate';say('Quantity '+value+'. What is the rate?');return;}
+    if(pendingQplItem.missing==='rate'){pendingQplItem.rate=value;qplAddFromAI(pendingQplItem);return;}
+   }
+   const cmd=t.replace(/^(?:please\s+)?(?:add|insert|put)\s+/i,'').trim();
+   const size=cmd.match(/(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)/i);
+   if(size&&/\bply(?:wood)?\b/i.test(cmd)){
+    pendingQplItem={name:'PLYWOOD',size:size[1]+'*'+size[2],quantity:null,rate:null,missing:'quantity'};
+    say('Okay, PLYWOOD size '+pendingQplItem.size+'. How many pieces?');return;
+   }
+  }
   if(editBillCommand(t))return;
   if(pendingItem){
    if(/^(?:cancel|stop|रद्द|छोड़ो)$/i.test(t)){pendingItem=null;confirmBox.style.display='none';say('Okay, I cancelled this item.');return;}
@@ -7002,12 +7037,19 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   // AI chat should not change the main application's scroll position.
   requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'auto'}));
  }
- $('jbtAiSend').addEventListener('click',send);
+ $('jbtAiSend').addEventListener('click',send);$('jbtAiReadItems')?.addEventListener('click',qplReadItemsAloud);
  input.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.isComposing){
    e.preventDefault();e.stopPropagation();send();
   }
  });
+ // Android uses native Android SpeechRecognizer instead of WebView SpeechRecognition.
+ if(window.jbtAndroid&&typeof window.jbtAndroid.startSpeechRecognition==='function'){
+  window.jbtAiReceiveSpeech=function(text){const finalText=String(text||'').trim();if(!finalText)return;input.value=finalText;status.textContent='Heard: '+finalText;handle(finalText);};
+  $('jbtAiMic').addEventListener('click',()=>{try{status.textContent='Starting Android microphone…';window.jbtAndroid.startSpeechRecognition($('jbtAiLang').value||'en-IN');}catch(e){status.textContent='Could not start Android microphone: '+(e.message||e);}});
+  status.textContent='Android voice ready. Tap Speak and allow microphone access.';
+  return;
+ }
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(SR){
   recognition=new SR();
