@@ -7547,6 +7547,22 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
 .jbt-sb-result{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px;border:1px solid #dbe2ea;border-radius:8px;margin:8px 0;color:#172033}
 .jbt-sb-result small{display:block;color:#64748b;margin-top:3px}
 @media(max-width:560px){.jbt-sb-grid,.jbt-sb-list{grid-template-columns:1fr}#jbtSeparateBillingModal .jbt-sb-panel,#jbtSeparateBillingResults .jbt-sb-panel{padding:14px}}
+
+/* Separate Billing light modal contrast fix */
+#jbtSeparateBillingModal,#jbtSeparateBillingResults{color:#172033!important}
+#jbtSeparateBillingModal .jbt-sb-panel,#jbtSeparateBillingResults .jbt-sb-panel{background:#f8fafc!important;border:1px solid #cbd5e1;color:#172033!important;color-scheme:light}
+#jbtSeparateBillingModal .jbt-sb-panel *,#jbtSeparateBillingResults .jbt-sb-panel *{color:#172033!important;text-shadow:none!important;opacity:1!important;visibility:visible}
+#jbtSeparateBillingModal h2,#jbtSeparateBillingResults h2{color:#102a43!important;font-size:22px;font-weight:800}
+#jbtSeparateBillingModal p,#jbtSeparateBillingResults p{color:#475569!important;line-height:1.45}
+#jbtSeparateBillingModal b,#jbtSeparateBillingResults b{display:block;color:#17324d!important;font-size:15px;font-weight:800;margin-top:12px}
+#jbtSeparateBillingModal .jbt-sb-option{background:#eaf1f8!important;border:1px solid #b8c7d8;color:#172033!important;font-size:15px;font-weight:650;min-height:48px;cursor:pointer}
+#jbtSeparateBillingModal .jbt-sb-list label{background:#fff!important;border:1px solid #c5d2df;color:#172033!important;font-size:14px;font-weight:600;min-height:42px;cursor:pointer}
+#jbtSeparateBillingModal .jbt-sb-option:hover,#jbtSeparateBillingModal .jbt-sb-list label:hover{background:#dceaf7!important}
+#jbtSeparateBillingModal input[type=radio],#jbtSeparateBillingModal input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px;accent-color:#245789;opacity:1!important;visibility:visible}
+#jbtSeparateBillingModal .jbt-sb-actions button,#jbtSeparateBillingResults .jbt-sb-actions button,#jbtSeparateBillingResults .jbt-sb-result button{background:#245789!important;color:#fff!important}
+#jbtSeparateBillingModal .jbt-sb-actions .cancel,#jbtSeparateBillingResults .jbt-sb-actions .cancel{background:#dce5ee!important;color:#17324d!important;border:1px solid #b8c7d8}
+.jbt-sb-result{background:#fff!important;color:#172033!important;border-color:#c5d2df}
+.jbt-sb-result small{color:#64748b!important}
 </style>
 <div id="jbtSeparateBillingModal" role="dialog" aria-modal="true" aria-label="Separate Billing">
  <div class="jbt-sb-panel">
