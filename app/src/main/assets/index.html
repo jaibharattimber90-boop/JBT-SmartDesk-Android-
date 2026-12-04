@@ -3111,7 +3111,7 @@ function renderPrintInvoice(record){
  billItems.forEach(item=>{
   const label=String(item.category||"Uncategorised").trim()||"Uncategorised";
   const key=label.toLowerCase();
-  if(!categoryTotals.has(key))categoryTotals.set(key,{label,quantity:0,cft:0,isWood:/wood/i.test(label)});
+  if(!categoryTotals.has(key))categoryTotals.set(key,{label,quantity:0,cft:0,isWood:/^(?:wood|wooden)$/i.test(label)});
   const total=categoryTotals.get(key);
   if(total.isWood)total.cft+=Number(getPrintedWoodCft(item)||0);
   else total.quantity+=Number(item.quantity??item.qty??0)||0;
