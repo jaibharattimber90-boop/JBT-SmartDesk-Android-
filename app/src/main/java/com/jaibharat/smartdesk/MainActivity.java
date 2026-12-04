@@ -354,13 +354,20 @@ public class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void speakText(String text) {
+        @JavascriptInterface public void speakText(String text, String language) {
             runOnUiThread(() -> {
                 if (textToSpeech == null) {
                     Toast.makeText(MainActivity.this, "Text-to-speech is not ready yet", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                textToSpeech.setLanguage(Locale.forLanguageTag(pendingSpeechLanguage));
+                String voiceLanguage = (language == null || language.trim().isEmpty())
+                    ? pendingSpeechLanguage : language.trim();
+                int languageStatus = textToSpeech.setLanguage(Locale.forLanguageTag(voiceLanguage));
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    Toast.makeText(MainActivity.this, "Hindi voice is not installed. Install Hindi Text-to-Speech voice in Android settings.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 textToSpeech.speak(text == null ? "" : text, TextToSpeech.QUEUE_FLUSH, null, "jbt-read-items");
             });
         }
