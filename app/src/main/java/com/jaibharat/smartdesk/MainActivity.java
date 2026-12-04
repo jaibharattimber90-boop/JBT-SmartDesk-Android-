@@ -219,6 +219,14 @@ public class MainActivity extends Activity {
         if (!html.contains("jbtAndroidControlsFix")) html = html.replace("</head>", css + "</head>");
         String bind = "<script id='jbtAndroidControlsBind'>(function(){function bind(){var q=document.getElementById('jbtCloudQuickRefresh');if(q&&!q.dataset.bound){q.dataset.bound='1';q.addEventListener('click',function(){var b=document.getElementById('jbtCloudRefresh');if(b)b.click();var t=document.getElementById('jbtRefreshTotal');if(t){t.click();}});}var t=document.getElementById('jbtRefreshTotal');if(t){t.style.display='inline-flex';t.style.visibility='visible';}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();})();</script>";
         if (!html.contains("jbtAndroidControlsBind")) html = html.replace("</body>", bind + "</body>");
+        // Give Android WebView a real device-width viewport and restore the tablet-fit
+        // rules that were present in the previously working tablet APK.
+        html = html.replace(
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">",
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">"
+        );
+        String tabletFit = "<style id='jbt-android-tablet-fit'>html,body{width:100%!important;max-width:100%!important;overflow-x:hidden!important}body{box-sizing:border-box!important}.container,#dashboardScreen,.jbt-app-shell{max-width:100%!important;box-sizing:border-box!important}@media(max-width:1024px){.container{width:100%!important;margin-left:auto!important;margin-right:auto!important;padding-left:12px!important;padding-right:12px!important}.jbt-app-nav{max-width:82vw!important}.bill-items-scroll,.table-responsive,[style*=\\\"overflow-x:auto\\\"]{max-width:100%!important}}</style>";
+        if (!html.contains("jbt-android-tablet-fit")) html = html.replace("</head>", tabletFit + "</head>");
         return html;
     }
 
@@ -236,7 +244,8 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(false);
         settings.setTextZoom(100);
-        view.setInitialScale(100);
+        // Let WebView honor the HTML device-width viewport; a forced 100% scale
+        // can shrink a desktop-width layout into a tiny strip on Android tablets.
         view.setBackgroundColor(Color.WHITE);
     }
 
