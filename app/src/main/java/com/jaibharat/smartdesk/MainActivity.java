@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(false);
         settings.setTextZoom(100);
-        view.setInitialScale(0);
+        view.setInitialScale(100);
         view.setBackgroundColor(Color.WHITE);
     }
 
