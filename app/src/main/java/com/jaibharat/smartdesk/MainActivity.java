@@ -344,12 +344,33 @@ public class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
-        if (printWebView != null && printWebView.getVisibility() == View.VISIBLE) {
-            printWebView.setVisibility(View.GONE);
-            webView.bringToFront();
+        // First close an in-app print preview. Do not let Android Back exit SmartDesk
+        // while a Quick Product List or invoice preview is open.
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "(function(){var ids=['jbtQplPrintPreviewOverlay','jbtInvoicePreviewOverlay'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el){el.remove();return 'closed';}}return 'none';})()",
+                value -> {
+                    if ("\"closed\"".equals(value)) return;
+                    continueBackNavigation();
+                }
+            );
             return;
         }
-        if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
+        continueBackNavigation();
+    }
+
+    private void continueBackNavigation() {
+        if (printWebView != null && printWebView.getVisibility() == View.VISIBLE) {
+            printWebView.setVisibility(View.GONE);
+            if (webView != null) webView.bringToFront();
+            return;
+        }
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        // Keep the main billing app open on a root-level Back press.
+        Toast.makeText(this, "Use the menu to navigate; SmartDesk is still open.", Toast.LENGTH_SHORT).show();
     }
     @Override protected void onDestroy() {
         if (webView != null) { webView.removeJavascriptInterface("jbtAndroid"); webView.destroy(); }
