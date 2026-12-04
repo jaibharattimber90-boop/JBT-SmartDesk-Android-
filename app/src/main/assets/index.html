@@ -6785,8 +6785,25 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   if(has(/\b(help|what can you do|commands|मदद)\b/))return 'I can read saved sales, outstanding estimates and inventory, and prepare a billing item. You can ask naturally, for example: “What are my sales today?”, “How much do customers owe me?”, “Show me low stock”, or “Add 18 mm ply 8 by 4, 7 pieces”. I will ask for a missing rate and ask before adding anything to the bill.';
   return null;
  }
+ function normalizeVoiceWords(value){
+  let t=String(value||'').normalize('NFKC').toLowerCase();
+  // Common Hindi/English speech-recognition mis-hearings used in timber shops.
+  const aliases=[
+   [/\\b(?:aai|ai|eye|i|aye)\\s*wood\\b|\\b(?:aai|ai|eye|i)wood\\b|\\bply\\s*wood\\b|\\bplywood\\b/gi,' plywood '],
+   [/\\bply\\b|प्लाईवुड|प्लाई/gi,' ply '],
+   [/\\blaminate\\b|\\blaminate\\b|\\bsunmica\\b|लैमिनेट|सनमाइका/gi,' laminate '],
+   [/\\bmm\\b|एमएम|मिलीमीटर/gi,' mm '],
+   [/\\bby\\b|बाय|गुणा/gi,' by '],
+   [/\\bki\\b|\\bka\\b|\\bke\\b|की|का|के/gi,' '],
+   [/\\bplease\\b|\\badd\\b|\\bitem\\b|\\bthis\\b|\\bthat\\b|\\buh\\b|\\bum\\b|\\ber\\b|\\bhmm\\b/gi,' '],
+   [/\\bquantity\\b|\\bqty\\b|पीस|नग/gi,' pieces '],
+   [/\\brupees?\\b|रुपये|रुपया/gi,' ']
+  ];
+  for(const [re,to] of aliases)t=t.replace(re,to);
+  return t.replace(/[,:;]+/g,' ').replace(/\\s+/g,' ').trim();
+ }
  function parseItem(text){
-  const raw=String(text||'').trim();
+  const raw=normalizeVoiceWords(text);
   let t=raw.replace(/^(?:please\s+)?(?:add|put|bill|enter|include)\s+/i,'').trim();
   const low=t.toLowerCase();
   const categoryRules=[
@@ -7021,7 +7038,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    status.textContent='इस डिवाइस पर Text-to-Speech उपलब्ध नहीं है।';
   }catch(e){status.textContent='आइटम लिस्ट नहीं पढ़ी जा सकी: '+(e.message||e);}
  }
- function handle(text){const t=String(text||'').trim();if(!t)return;say(t,'user');
+ function handle(text){const t=normalizeVoiceWords(text);if(!t)return;say(t,'user');
   if(inQuickProductList()){
    if(/^(?:read|speak|say)\s+(?:the\s+)?(?:whole\s+)?(?:item|product)\s*list$|^(?:read|speak)\s+items?$/i.test(t)){qplReadItemsAloud();return;}
    if(pendingQplItem){
