@@ -3106,10 +3106,17 @@ function renderPrintInvoice(record){
 
  const money=value=>"₹"+Number(value||0).toFixed(2);
  const billItems=Array.isArray(record.items)?record.items:[];
- const categoryTotal=matcher=>billItems.reduce((sum,item)=>{const category=String(item.category||"").toLowerCase();return sum+(matcher.test(category)?Number(item.quantity??item.qty??0)||0:0);},0);
- const doorTotal=categoryTotal(/door/),laminateTotal=categoryTotal(/laminate/);
- const woodCft=billItems.reduce((sum,item)=>sum+(item.category==="Wooden"?(getPrintedWoodCft(item)||0):0),0);
- const summaryHtml=`<div class="jbt-summary"><h3>SUMMARY</h3><p><span>Total Doors</span><strong>${doorTotal}</strong></p><p><span>Total Laminates</span><strong>${laminateTotal}</strong></p><p><span>Total Wood</span><strong>${woodCft.toFixed(2)} CFT</strong></p></div>`;
+ const categoryTotals=new Map();
+ billItems.forEach(item=>{
+  const label=String(item.category||"Uncategorised").trim()||"Uncategorised";
+  const key=label.toLowerCase();
+  if(!categoryTotals.has(key))categoryTotals.set(key,{label,quantity:0,cft:0,isWood:/wood/i.test(label)});
+  const total=categoryTotals.get(key);
+  if(total.isWood)total.cft+=Number(getPrintedWoodCft(item)||0);
+  else total.quantity+=Number(item.quantity??item.qty??0)||0;
+ });
+ const summaryRows=[...categoryTotals.values()].map(x=>`<p><span>${escapeHTML(x.label)}</span><strong>${x.isWood?x.cft.toFixed(2)+" CFT":x.quantity}</strong></p>`).join("");
+ const summaryHtml=`<div class="jbt-summary"><h3>SUMMARY</h3>${summaryRows||"<p>No items</p>"}</div>`;
  const rows=(record.items||[]).map((item,index)=>{
   let printedSize=item.size||"-";
   if(item.category==="Wooden"){
@@ -4028,6 +4035,10 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
       .a5-bill .a5-charges td:last-child{text-align:right;}
       .a5-bill .a5-total{display:flex;justify-content:flex-end;align-items:center;gap:12px;background:#eee;color:#000;margin-top:4px;padding:4px 7px;font-size:11px;font-weight:900;text-align:right;}  
       .a5-bill .a5-total strong{font-size:14px;color:#000;font-weight:900;text-align:right;}
+      .a5-bill .a5-summary{width:58%;margin:6px 0 0 0;padding:4px 6px;border:1px solid #c9b59b;break-inside:avoid;}
+      .a5-bill .a5-summary h3{margin:0 0 3px;padding:3px 5px;background:#f5efe5;color:#55351e;font-size:11px;font-weight:800;letter-spacing:1.5px;}
+      .a5-bill .a5-summary p{display:flex;justify-content:space-between;gap:8px;margin:2px 0;padding:1px 2px;border-bottom:1px solid #e8e1d8;font-size:9px;color:#000;}
+      .a5-bill .a5-summary strong{font-weight:800;color:#000;}
       .a5-bill .a5-summary{width:52%;margin:7px auto 0 0;color:#000;font-size:9px;break-inside:avoid;page-break-inside:avoid;}
       .a5-bill .a5-summary h3{margin:0 0 3px;color:#55351e;font-size:10px;letter-spacing:.7px;font-weight:900;}
       .a5-bill .a5-summary p{display:flex;justify-content:space-between;gap:8px;margin:2px 0;padding:1px 2px;border-bottom:1px solid #ddd;}
@@ -7009,6 +7020,16 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   say('Added '+p.name+', size '+p.size+', quantity '+p.quantity+', rate ₹'+Number(p.rate).toFixed(2)+' to Quick Product List. Tap Save List to store it.');
   pendingQplItem=null;
  }
+ function timberSpeechText(value){
+  return String(value??"")
+   .replace(/\bW\s*\.?\s*R\.?\b/gi,"डबल्यू आर")
+   .replace(/(\d+(?:\.\d+)?)\s*MM\b/gi,"$1 एम एम")
+   .replace(/(\d+(?:\.\d+)?)\s*LT\b/gi,"$1 एल टी")
+   .replace(/(\d+(?:\.\d+)?)\s*KG\b/gi,"$1 के जी")
+   .replace(/\bMM\b/gi,"एम एम")
+   .replace(/\bLT\b/gi,"एल टी")
+   .replace(/\bKG\b/gi,"के जी");
+ }
  function qplReadItemsAloud(){
   // Read the currently open bill, or Quick Product List when that page is open.
   let rows=[];
@@ -7028,7 +7049,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    return;
   }
   const ordinals=['पहला आइटम','दूसरा आइटम','तीसरा आइटम','चौथा आइटम','पाँचवाँ आइटम','छठा आइटम','सातवाँ आइटम','आठवाँ आइटम','नौवाँ आइटम','दसवाँ आइटम'];
-  const describe=x=>{const category=String(x.category||"").trim(),name=String(x.name||"").trim(),size=String(x.size||"").trim();const details=[category,name,size].filter(Boolean).filter((part,index,all)=>index===0||part.toLowerCase()!==all[index-1].toLowerCase()).join(" ");return details.replace(/\bmm\b/gi,"एम एम")+"। मात्रा "+String(x.quantity).trim()+"।";};
+  const describe=x=>{const parts=[x.category,x.name,x.size].map(v=>String(v||"").trim()).filter(Boolean);const unique=parts.filter((v,i)=>i===0||v.toLowerCase()!==parts[i-1].toLowerCase());return timberSpeechText(unique.join(" "))+"। मात्रा "+timberSpeechText(x.quantity)+"।";}
   const parts=rows.map((x,i)=>(ordinals[i]||("आइटम नंबर "+(i+1)))+"। "+describe(x));
   const speech='आपकी आइटम लिस्ट है। '+parts.join(' ');
   say('आपकी आइटम लिस्ट है। '+rows.map((x,i)=>(i+1)+'. '+String(x.name).trim()+', मात्रा '+String(x.quantity).trim()).join('; '));
