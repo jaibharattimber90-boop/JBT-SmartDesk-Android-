@@ -450,12 +450,6 @@ public class MainActivity extends Activity {
             fileCallback = null;
         }
     }
-    @Override protected void onDestroy() {
-        if (speechRecognizer != null) { try { speechRecognizer.destroy(); } catch (Exception ignored) {} speechRecognizer = null; }
-        if (textToSpeech != null) { try { textToSpeech.stop(); textToSpeech.shutdown(); } catch (Exception ignored) {} textToSpeech = null; }
-        super.onDestroy();
-    }
-
     @Override public void onBackPressed() {
         // First close an in-app print preview. Do not let Android Back exit SmartDesk
         // while a Quick Product List or invoice preview is open.
@@ -486,6 +480,8 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Use the menu to navigate; SmartDesk is still open.", Toast.LENGTH_SHORT).show();
     }
     @Override protected void onDestroy() {
+        if (speechRecognizer != null) { try { speechRecognizer.destroy(); } catch (Exception ignored) {} speechRecognizer = null; }
+        if (textToSpeech != null) { try { textToSpeech.stop(); textToSpeech.shutdown(); } catch (Exception ignored) {} textToSpeech = null; }
         if (webView != null) { webView.removeJavascriptInterface("jbtAndroid"); webView.destroy(); }
         if (printWebView != null) printWebView.destroy();
         updateExecutor.shutdownNow();
