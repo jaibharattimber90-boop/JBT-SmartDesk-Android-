@@ -6805,9 +6805,9 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   if(category==='Plywood'){
    const numberWords={'एक':1,'एक्':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'छः':6,'सात':7,'आठ':8,'नौ':9,'दस':10,'ग्यारह':11,'बारह':12,'तेरह':13,'चौदह':14,'पंद्रह':15,'सोलह':16,'सत्रह':17,'अठारह':18,'उन्नीस':19,'बीस':20};
    const toNumber=v=>numberWords[v]??Number(v);
-   const size=t.match(/(\\d+(?:\\.\\d+)?)\\s*(?:[*x×]|\\bby\\b)\\s*(\\d+(?:\\.\\d+)?)/i);
-   const qty=t.match(/(\\d+(?:\\.\\d+)?|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|उन्नीस|बीस)\\s*(?:ply|प्लाई)\\b?/i);
-   const thickness=t.match(/(\\d+(?:\\.\\d+)?)\\s*(?:mm|एमएम)\\b?/i);
+   const size=t.match(/(\d+(?:\.\d+)?)\s*(?:[*x×]|\bby\b)\s*(\d+(?:\.\d+)?)/i);
+   const qty=t.match(/(\d+(?:\.\d+)?|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|उन्नीस|बीस)\s*(?:ply|प्लाई)(?:\s|$)/i);
+   const thickness=t.match(/(\d+(?:\.\d+)?)\s*(?:mm|एमएम)(?:\s|$)/i);
    const rateMatch=t.match(/(?:rate|price|दाम|रेट)\\s*(?:is|of|है|:)?\\s*₹?\\s*(\\d+(?:\\.\\d+)?)/i);
    const qty=qty?toNumber(qty[1]):null;
    const thick=thickness?thickness[1]+' MM':'PLYWOOD';
@@ -7000,7 +7000,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    return;
   }
   const ordinals=['पहला आइटम','दूसरा आइटम','तीसरा आइटम','चौथा आइटम','पाँचवाँ आइटम','छठा आइटम','सातवाँ आइटम','आठवाँ आइटम','नौवाँ आइटम','दसवाँ आइटम'];
-  const parts=rows.map((x,i)=>(ordinals[i]||('आइटम नंबर '+(i+1)))+'। '+String(x.name).trim().replace(/\\bmm\\b/gi,'एम एम')+'। मात्रा '+String(x.quantity).trim()+'।');
+  const parts=rows.map((x,i)=>(ordinals[i]||('आइटम नंबर '+(i+1)))+'। '+String(x.name).trim().replace(/\bmm\b/gi,'एम एम')+'। मात्रा '+String(x.quantity).trim()+'।');
   const speech='आपकी आइटम लिस्ट है। '+parts.join(' ');
   say('आपकी आइटम लिस्ट है। '+rows.map((x,i)=>(i+1)+'. '+String(x.name).trim()+', मात्रा '+String(x.quantity).trim()).join('; '));
   status.textContent='आपकी आइटम लिस्ट हिंदी में पढ़ी जा रही है…';
