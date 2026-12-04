@@ -189,13 +189,28 @@ public class MainActivity extends Activity {
 
         String dock = "<div id='jbtCloudQuickDock' class='no-print' style='position:fixed;right:12px;top:12px;z-index:99990;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 10px;background:#17283d;color:#fff;border:1px solid #c69a52;border-radius:10px;box-shadow:0 3px 12px #0003;font:12px Arial,sans-serif'><span id='jbtCloudQuickStatus' style='max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>Cloud sync status</span><button type='button' id='jbtCloudQuickRefresh' style='border:0;border-radius:7px;padding:8px 10px;background:#c69a52;color:#17283d;font-weight:700'>↻ Sync / Refresh</button></div>";
         if (!html.contains("jbtCloudQuickDock")) {
-            html = html.replace("<body>", "<body>" + dock);
-            if (!html.contains("jbtCloudQuickDock")) html = html.replace("<body ", "<body " + dock);
+            int bodyOpen = html.indexOf("<body>");
+            if (bodyOpen >= 0) {
+                int insertAt = bodyOpen + "<body>".length();
+                html = html.substring(0, insertAt) + dock + html.substring(insertAt);
+            } else {
+                bodyOpen = html.indexOf("<body ");
+                if (bodyOpen >= 0) {
+                    int insertAt = html.indexOf(">", bodyOpen);
+                    if (insertAt >= 0) html = html.substring(0, insertAt + 1) + dock + html.substring(insertAt + 1);
+                }
+            }
         }
         String css = "<style id='jbtAndroidControlsFix'>#jbtRefreshTotal{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:5!important}#jbtCloudQuickDock button{font-size:12px!important;cursor:pointer!important}@media(max-width:600px){#jbtCloudQuickDock{top:6px!important;right:6px!important;padding:6px!important;gap:5px!important}#jbtCloudQuickStatus{max-width:90px!important}#jbtCloudQuickDock button{padding:7px!important}}</style>";
-        if (!html.contains("jbtAndroidControlsFix")) html = html.replace("</head>", css + "</head>");
+        if (!html.contains("jbtAndroidControlsFix")) {
+            int headClose = html.indexOf("</head>");
+            if (headClose >= 0) html = html.substring(0, headClose) + css + html.substring(headClose);
+        }
         String bind = "<script id='jbtAndroidControlsBind'>(function(){function bind(){var q=document.getElementById('jbtCloudQuickRefresh');if(q&&!q.dataset.bound){q.dataset.bound='1';q.addEventListener('click',function(){var b=document.getElementById('jbtCloudRefresh');if(b)b.click();var t=document.getElementById('jbtRefreshTotal');if(t){t.click();}});}var t=document.getElementById('jbtRefreshTotal');if(t){t.style.display='inline-flex';t.style.visibility='visible';}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();})();</script>";
-        if (!html.contains("jbtAndroidControlsBind")) html = html.replace("</body>", bind + "</body>");
+        if (!html.contains("jbtAndroidControlsBind")) {
+            int bodyClose = html.lastIndexOf("</body>");
+            if (bodyClose >= 0) html = html.substring(0, bodyClose) + bind + html.substring(bodyClose);
+        }
         // Give Android WebView a real device-width viewport and restore the tablet-fit
         // rules that were present in the previously working tablet APK.
         html = html.replace(
@@ -203,7 +218,10 @@ public class MainActivity extends Activity {
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">"
         );
         String tabletFit = "<style id='jbt-android-tablet-fit'>html,body{width:100%!important;max-width:100%!important;overflow-x:hidden!important}body{box-sizing:border-box!important}.container,#dashboardScreen,.jbt-app-shell{max-width:100%!important;box-sizing:border-box!important}@media(max-width:1024px){.container{width:100%!important;margin-left:auto!important;margin-right:auto!important;padding-left:12px!important;padding-right:12px!important}.jbt-app-nav{max-width:82vw!important}.bill-items-scroll,.table-responsive,[style*=\\\"overflow-x:auto\\\"]{max-width:100%!important}}</style>";
-        if (!html.contains("jbt-android-tablet-fit")) html = html.replace("</head>", tabletFit + "</head>");
+        if (!html.contains("jbt-android-tablet-fit")) {
+            int headClose = html.indexOf("</head>");
+            if (headClose >= 0) html = html.substring(0, headClose) + tabletFit + html.substring(headClose);
+        }
         return html;
     }
 
