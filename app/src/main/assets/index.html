@@ -6569,12 +6569,12 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   const localCounter=Number(localStorage.getItem(counterKey)||0)||0;
   const localRecords=localStorage.getItem(recordsKey)||'[]';
   let localHighest=0;
-  function scanRecords(raw){try{const list=JSON.parse(raw||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);});}catch(e){}}
+  function scanRecords(raw){try{const list=JSON.parse(raw||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);});}catch(e){}}
   scanRecords(localRecords);
   const livePrefix='jaiV5_'+firm+'_liveDraft_';
   for(let i=0;i<localStorage.length;i++){
    const k=localStorage.key(i);if(!k||!k.startsWith(livePrefix))continue;
-   try{const d=JSON.parse(localStorage.getItem(k)||'null');const m=String(d&&d.invoiceNumber||'').match(/(\\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);}catch(e){}
+   try{const d=JSON.parse(localStorage.getItem(k)||'null');const m=String(d&&d.invoiceNumber||'').match(/(\d+)$/);if(m)localHighest=Math.max(localHighest,Number(m[1])||0);}catch(e){}
   }
   let reserved=0;
   await db.runTransaction(async tx=>{
@@ -6583,7 +6583,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    const cloudCounter=counterSnap.exists?Number((counterSnap.data()||{}).value||0)||0:0;
    const cloudRecords=recordsSnap.exists?(recordsSnap.data()||{}).value||'[]':'[]';
    let highest=Math.max(localCounter,cloudCounter,localHighest);
-   try{const list=JSON.parse(cloudRecords||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\\d+)$/);if(m)highest=Math.max(highest,Number(m[1])||0);});}catch(e){}
+   try{const list=JSON.parse(cloudRecords||'[]');if(Array.isArray(list))list.forEach(r=>{const m=String(r&&r.invoice||'').match(/(\d+)$/);if(m)highest=Math.max(highest,Number(m[1])||0);});}catch(e){}
    reserved=highest+1;
    tx.set(counterRef,{key:counterKey,value:String(reserved),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
   });
