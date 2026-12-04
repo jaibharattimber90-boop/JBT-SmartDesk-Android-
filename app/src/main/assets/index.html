@@ -7378,6 +7378,8 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
      await batch.commit();
     }catch(e){console.error('JBT maintenance resume failed:',e);alert('Could not resume: '+(e.code||e.message));resume.disabled=false;}
    });actions.appendChild(resume);
+  }else if(currentUser){
+   const note=document.createElement('p');note.textContent='You are signed in. Only the administrator can resume SmartDesk.';actions.appendChild(note);
   }else{
    const signIn=document.createElement('button');signIn.type='button';signIn.textContent='Administrator sign in';
    signIn.addEventListener('click',()=>document.getElementById('jbtCloudLogin')?.click());actions.appendChild(signIn);
