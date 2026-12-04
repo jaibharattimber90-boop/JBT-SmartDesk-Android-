@@ -6801,6 +6801,18 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   const found=categoryRules.find(x=>x[1].test(low));
   if(!found)return null;
   const category=found[0];
+  // Conversational Hindi/Hinglish plywood command, e.g. "8 by 4 ki 2 ply, 19 mm".
+  if(category==='Plywood'){
+   const numberWords={'एक':1,'एक्':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'छः':6,'सात':7,'आठ':8,'नौ':9,'दस':10,'ग्यारह':11,'बारह':12,'तेरह':13,'चौदह':14,'पंद्रह':15,'सोलह':16,'सत्रह':17,'अठारह':18,'उन्नीस':19,'बीस':20};
+   const toNumber=v=>numberWords[v]??Number(v);
+   const size=t.match(/(\\d+(?:\\.\\d+)?)\\s*(?:[*x×]|\\bby\\b)\\s*(\\d+(?:\\.\\d+)?)/i);
+   const qty=t.match(/(\\d+(?:\\.\\d+)?|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|उन्नीस|बीस)\\s*(?:ply|प्लाई)\\b?/i);
+   const thickness=t.match(/(\\d+(?:\\.\\d+)?)\\s*(?:mm|एमएम)\\b?/i);
+   const rateMatch=t.match(/(?:rate|price|दाम|रेट)\\s*(?:is|of|है|:)?\\s*₹?\\s*(\\d+(?:\\.\\d+)?)/i);
+   const qty=qty?toNumber(qty[1]):null;
+   const thick=thickness?thickness[1]+' MM':'PLYWOOD';
+   return {category:'Plywood',name:thick,size:size?size[1]+'*'+size[2]:'',quantity:qty,rate:rateMatch?Number(rateMatch[1]):null,rateUnit:'per sq.ft.'};
+  }
   const rateMatch=t.match(/(?:rate|price|दाम|रेट)\s*(?:is|of|है|:)?\s*₹?\s*(\d+(?:\.\d+)?)/i);
   const rate=rateMatch?Number(rateMatch[1]):null;
   if(rateMatch)t=t.replace(rateMatch[0],' ').trim();
@@ -6970,15 +6982,44 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   pendingQplItem=null;
  }
  function qplReadItemsAloud(){
-  const data=qplReadData(),items=(data.items||[]).filter(x=>String(x.name||'').trim()&&String(x.qty||'').trim());
-  if(!items.length){say('There are no product names and quantities to read yet.');return;}
-  const speech=items.map((x,i)=>(i+1)+'. '+String(x.name).trim()+', quantity '+String(x.qty).trim()).join('. ');
-  say('Reading product names and quantities only: '+items.map(x=>String(x.name).trim()+', quantity '+String(x.qty).trim()).join('; '));
+  // Read the currently open bill, or Quick Product List when that page is open.
+  let rows=[];
   try{
-   if(window.jbtAndroid&&typeof window.jbtAndroid.speakText==='function'){window.jbtAndroid.speakText(speech);return;}
-   if('speechSynthesis' in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(speech);u.lang=$('jbtAiLang')?.value||'en-IN';window.speechSynthesis.speak(u);return;}
-   status.textContent='Text-to-speech is unavailable on this device.';
-  }catch(e){status.textContent='Could not read the item list: '+(e.message||e);}
+   if(inQuickProductList()){
+    rows=(qplReadData().items||[]).map(x=>({name:x.name,quantity:x.qty}));
+   }else if(Array.isArray(items)&&items.length){
+    rows=items.map(x=>({name:x.name,quantity:x.quantity}));
+   }else if(typeof qplReadData==='function'){
+    rows=(qplReadData().items||[]).map(x=>({name:x.name,quantity:x.qty}));
+   }
+  }catch(error){console.warn('SmartDesk Read Items could not collect rows:',error);}
+  rows=rows.filter(x=>String(x.name||'').trim()&&String(x.quantity??'').trim()&&Number(x.quantity)>0);
+  if(!rows.length){
+   say('अभी आपकी आइटम लिस्ट में कोई आइटम नहीं है।');
+   status.textContent='पढ़ने के लिए पहले बिल में आइटम जोड़ें।';
+   return;
+  }
+  const ordinals=['पहला आइटम','दूसरा आइटम','तीसरा आइटम','चौथा आइटम','पाँचवाँ आइटम','छठा आइटम','सातवाँ आइटम','आठवाँ आइटम','नौवाँ आइटम','दसवाँ आइटम'];
+  const parts=rows.map((x,i)=>(ordinals[i]||('आइटम नंबर '+(i+1)))+'। '+String(x.name).trim().replace(/\\bmm\\b/gi,'एम एम')+'। मात्रा '+String(x.quantity).trim()+'।');
+  const speech='आपकी आइटम लिस्ट है। '+parts.join(' ');
+  say('आपकी आइटम लिस्ट है। '+rows.map((x,i)=>(i+1)+'. '+String(x.name).trim()+', मात्रा '+String(x.quantity).trim()).join('; '));
+  status.textContent='आपकी आइटम लिस्ट हिंदी में पढ़ी जा रही है…';
+  try{
+   if(window.jbtAndroid&&typeof window.jbtAndroid.speakText==='function'){
+    window.jbtAndroid.speakText(speech,'hi-IN');
+    return;
+   }
+   if('speechSynthesis' in window){
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(speech);
+    u.lang='hi-IN';
+    u.onend=()=>{status.textContent='आइटम लिस्ट पूरी हो गई।';};
+    u.onerror=()=>{status.textContent='हिंदी आवाज़ उपलब्ध नहीं है। डिवाइस की Hindi Text-to-Speech voice जाँचें।';};
+    window.speechSynthesis.speak(u);
+    return;
+   }
+   status.textContent='इस डिवाइस पर Text-to-Speech उपलब्ध नहीं है।';
+  }catch(e){status.textContent='आइटम लिस्ट नहीं पढ़ी जा सकी: '+(e.message||e);}
  }
  function handle(text){const t=String(text||'').trim();if(!t)return;say(t,'user');
   if(inQuickProductList()){
