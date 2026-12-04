@@ -195,8 +195,19 @@ public class MainActivity extends Activity {
     // both the fresh hosted copy and the offline cached/bundled copy.
     private String applyAndroidHtmlFixes(String html) {
         if (html == null) return "";
+        // Android WebView can report navigator.onLine=false while Wi-Fi is available.
+        // Always try Firebase first; cached offline auth is attempted only after a real network error.
+        html = html.replace("if(navigator.onLine&&auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);",
+            "try{if(auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(persistenceError){console.warn('Auth persistence unavailable:',persistenceError);}");
+        html = html.replace("if(!navigator.onLine){", "if(false){");
+        // Local offline cache is optional and must not cancel successful Firebase authentication.
+        html = html.replace("await cacheOfflineLogin(username,password,fullName);",
+            "cacheOfflineLogin(username,password,fullName).catch(cacheError=>console.warn('Offline cache skipped:',cacheError));");
+        html = html.replace("await cacheOfflineLogin(username,password,credential.user.displayName||username);",
+            "cacheOfflineLogin(username,password,credential.user.displayName||username).catch(cacheError=>console.warn('Offline cache skipped:',cacheError));");
+        // Display status and Firebase errors in the visible login dialog.
         String oldStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&loginModal&&loginModal.style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}}";
-        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&loginModal&&loginModal.style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}const quick=document.getElementById('jbtCloudQuickStatus');if(quick)quick.textContent=s||'Cloud status';}";
+        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box){box.textContent=s||'';box.style.display=s?'block':'none';box.style.color='#7a4100';box.style.background='#fff4df';box.style.padding='9px 10px';box.style.marginTop='12px';box.style.borderRadius='7px';box.style.whiteSpace='normal';box.style.overflowWrap='anywhere';}}";
         html = html.replace(oldStatus, newStatus);
 
         String dock = "<div id='jbtCloudQuickDock' class='no-print' style='position:fixed;right:12px;top:12px;z-index:99990;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 10px;background:#17283d;color:#fff;border:1px solid #c69a52;border-radius:10px;box-shadow:0 3px 12px #0003;font:12px Arial,sans-serif'><span id='jbtCloudQuickStatus' style='max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>Cloud sync status</span><button type='button' id='jbtCloudQuickRefresh' style='border:0;border-radius:7px;padding:8px 10px;background:#c69a52;color:#17283d;font-weight:700'>↻ Sync / Refresh</button></div>";
