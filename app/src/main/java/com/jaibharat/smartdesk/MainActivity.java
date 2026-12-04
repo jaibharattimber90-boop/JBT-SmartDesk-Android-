@@ -195,8 +195,8 @@ public class MainActivity extends Activity {
     // both the fresh hosted copy and the offline cached/bundled copy.
     private String applyAndroidHtmlFixes(String html) {
         if (html == null) return "";
-        String oldStatus = "function status(s){if(statusEl)statusEl.textContent=s;}";
-        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const quick=document.getElementById('jbtCloudQuickStatus');if(quick)quick.textContent=s||'Cloud status';}";
+        String oldStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&loginModal&&loginModal.style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}}";
+        String newStatus = "function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&loginModal&&loginModal.style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}const quick=document.getElementById('jbtCloudQuickStatus');if(quick)quick.textContent=s||'Cloud status';}";
         html = html.replace(oldStatus, newStatus);
 
         String dock = "<div id='jbtCloudQuickDock' class='no-print' style='position:fixed;right:12px;top:12px;z-index:99990;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 10px;background:#17283d;color:#fff;border:1px solid #c69a52;border-radius:10px;box-shadow:0 3px 12px #0003;font:12px Arial,sans-serif'><span id='jbtCloudQuickStatus' style='max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>Cloud sync status</span><button type='button' id='jbtCloudQuickRefresh' style='border:0;border-radius:7px;padding:8px 10px;background:#c69a52;color:#17283d;font-weight:700'>↻ Sync / Refresh</button></div>";
