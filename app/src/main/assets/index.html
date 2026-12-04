@@ -3448,6 +3448,10 @@ if(existingRecord){
 }
 
  const isNewRecord=!existingRecord;
+ if(isNewRecord&&(!activeDraftId||invoiceReservedForDraftId!==activeDraftId)){
+  alert("This new bill is still waiting for its shared invoice number. Keep this draft open, connect to the internet, and wait for the invoice number to sync before saving the final bill.");
+  return false;
+ }
  let invoice=String(document.getElementById("invoiceNumber").value||"").trim();
  let recordId=savedRecordId;
  let nextCounter=null;
@@ -6691,6 +6695,11 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
      }
     }finally{applyingRemote=false;}
     ready=true;
+    // Reserve a global number for an unfinished offline draft after reconnect.
+    try{
+     const hasCurrentWork=!!((items&&items.length)||document.getElementById('customerName').value.trim()||document.getElementById('productName').value.trim()||document.getElementById('quantity').value.trim()||document.getElementById('rate').value.trim());
+     if(hasCurrentWork&&!savedRecordId&&activeDraftId&&invoiceReservedForDraftId!==activeDraftId){await ensureCurrentInvoiceReserved();saveDraft();}
+    }catch(reserveError){console.warn('JBT reconnect invoice reservation:',reserveError);}
     // Upload local records not present in cloud, then replay offline changes.
     for(const k of localKeys()){
      if(!cloudKeys.has(k)&&!Object.prototype.hasOwnProperty.call(pending,k)){
@@ -6855,7 +6864,15 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    }
   });
   window.addEventListener('online',async()=>{
-   if(gatePassed&&!offlineSession&&auth.currentUser){status('Internet back — syncing…');if(!ready)startSync(auth.currentUser);else await flushPending();}
+   if(gatePassed&&!offlineSession&&auth.currentUser){
+    status('Internet back — syncing…');
+    if(!ready)startSync(auth.currentUser);
+    else{
+     await flushPending();
+     const hasCurrentWork=!!((items&&items.length)||document.getElementById('customerName').value.trim()||document.getElementById('productName').value.trim()||document.getElementById('quantity').value.trim()||document.getElementById('rate').value.trim());
+     if(hasCurrentWork&&!savedRecordId&&activeDraftId&&invoiceReservedForDraftId!==activeDraftId){try{await ensureCurrentInvoiceReserved();saveDraft();}catch(e){console.warn('JBT reconnect invoice reservation:',e);}}
+    }
+   }
   });
   window.addEventListener('offline',()=>status('Offline — changes saved on this device'));
   window.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)flushPending();});
