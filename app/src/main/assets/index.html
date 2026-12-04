@@ -6123,244 +6123,75 @@ function qplNew(){
 
 function qplPrint(){
   const data = qplReadData();
-
   if(!data.date){
     alert("Please enter a valid date in DD/MM format.");
     document.getElementById("qplDate").focus();
     return;
   }
-
   if(!data.items.length){
     alert("Please add at least one product before printing.");
     return;
   }
-
   const total = data.items.reduce((sum,item)=>sum + item.amount,0);
+  const rows = data.items.map((item,index)=>[
+    "<tr><td>",String(index+1),"</td><td>",qplEscape(item.name),
+    "</td><td>",qplEscape(item.size),"</td><td>",qplEscape(item.qty),
+    "</td><td>₹",Number(item.rate||0).toFixed(2),
+    "</td><td>₹",Number(item.amount||0).toFixed(2),"</td></tr>"
+  ].join("")).join("");
+  const printHtml = [
+    "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Customer Product List</title>",
+    "<style>@page{size:A4 portrait;margin:12mm}body{font-family:Arial,sans-serif;padding:10px;color:#222}h2{text-align:center;margin-bottom:25px}.customer{margin-bottom:20px;font-size:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:10px;text-align:left}th{background:#eee}.total{text-align:right;font-weight:bold;font-size:18px;margin-top:18px}</style>",
+    "</head><body><h2>JAI BHARAT TIMBERS</h2><div class='customer'>",
+    data.customer ? "<strong>Customer:</strong> "+qplEscape(data.customer)+"<br>" : "",
+    data.phone ? "<strong>Phone:</strong> "+qplEscape(data.phone)+"<br>" : "",
+    "<strong>Date:</strong> ",qplEscape(qplDateForDisplay(data.date)),
+    "</div><table><thead><tr><th>Sr.</th><th>Product</th><th>Size / Dimensions</th><th>Quantity</th><th>Rate (₹/Sq.Ft. for calculated sizes)</th><th>Amount (₹)</th></tr></thead><tbody>",
+    rows,
+    "</tbody></table><div class='total'>Grand Total: ₹",total.toFixed(2),"</div></body></html>"
+  ].join("");
 
-  const rows = data.items.map((item,index)=>`
-    <tr>
-      <td>${index+1}</td>
-      <td>${qplEscape(item.name)}</td>
-      <td>${qplEscape(item.size)}</td>
-      <td>${qplEscape(item.qty)}</td>
-      <td>₹${Number(item.rate || 0).toFixed(2)}</td>
-      <td>₹${Number(item.amount || 0).toFixed(2)}</td>
-    </tr>
-  `).join("");
-
-  const printWindow = window.open("","_blank","width=900,height=700");
-
-  if(!printWindow){
-    alert("Please allow pop-ups for printing.");
+  // Android: keep the preview inside SmartDesk with explicit Save PDF and Close controls.
+  if(window.jbtAndroid && typeof window.jbtAndroid.savePdfHtml === "function"){
+    const old=document.getElementById("jbtQplPrintPreviewOverlay");
+    if(old) old.remove();
+    const overlay=document.createElement("div");
+    overlay.id="jbtQplPrintPreviewOverlay";
+    overlay.style.cssText="position:fixed;inset:0;z-index:2147483001;background:#e9e9e9;display:flex;flex-direction:column;";
+    const toolbar=document.createElement("div");
+    toolbar.style.cssText="display:flex;justify-content:center;gap:10px;padding:10px;background:#17283f;flex:0 0 auto;";
+    const save=document.createElement("button");
+    save.type="button";save.textContent="SAVE PDF";
+    save.style.cssText="padding:12px 24px;border:0;border-radius:6px;background:#16764b;color:#fff;font-weight:bold;font-size:15px;";
+    const close=document.createElement("button");
+    close.type="button";close.textContent="CLOSE PREVIEW";
+    close.style.cssText="padding:12px 24px;border:0;border-radius:6px;background:#555;color:#fff;font-weight:bold;font-size:15px;";
+    close.addEventListener("click",()=>overlay.remove());
+    const frame=document.createElement("iframe");
+    frame.title="Quick Product List Preview";
+    frame.style.cssText="border:0;flex:1;width:100%;background:#fff;";
+    frame.srcdoc=printHtml;
+    save.addEventListener("click",()=>{
+      try{
+        save.disabled=true;save.textContent="OPENING SAVE PDF…";
+        window.jbtAndroid.savePdfHtml(printHtml);
+        setTimeout(()=>{if(save.isConnected){save.disabled=false;save.textContent="SAVE PDF";}},1200);
+      }catch(e){save.disabled=false;save.textContent="SAVE PDF";alert("Could not open PDF save: "+(e.message||e));}
+    });
+    toolbar.appendChild(save);toolbar.appendChild(close);
+    overlay.appendChild(toolbar);overlay.appendChild(frame);
+    document.body.appendChild(overlay);
     return;
   }
 
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>Customer Product List</title>
-      <style>
-        body{font-family:Arial,sans-serif;padding:30px;color:#222}
-        h2{text-align:center;margin-bottom:25px}
-        .customer{margin-bottom:20px;font-size:16px}
-        table{width:100%;border-collapse:collapse}
-        th,td{border:1px solid #555;padding:10px;text-align:left}
-        th{background:#eee}
-        .total{text-align:right;font-weight:bold;font-size:18px;margin-top:18px}
-        @media print{body{padding:10px}}
-      </style>
-    </head>
-    <body>
-      <h2>JAI BHARAT TIMBERS</h2>
-      <div class="customer">
-        ${data.customer ? `<strong>Customer:</strong> ${qplEscape(data.customer)}<br>` : ""}
-        ${data.phone ? `<strong>Phone:</strong> ${qplEscape(data.phone)}<br>` : ""}
-        <strong>Date:</strong> ${qplEscape(qplDateForDisplay(data.date))}
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Sr.</th>
-            <th>Product</th>
-            <th>Size / Dimensions</th>
-            <th>Quantity</th>
-            <th>Rate (₹/Sq.Ft. for calculated sizes)</th>
-            <th>Amount (₹)</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="total">Grand Total: ₹${total.toFixed(2)}</div>
-      <scr${"ipt"}>window.onload=function(){window.print();}<\/script>
-    
-
-
-
-<!-- JBT FINAL MODAL CONTRAST FIX — screen only; does not alter invoice/PDF styles or app logic -->
-<style id="jbt-final-modal-contrast-fix">
-@media screen {
-  #jbtRemoteMaintenanceOverlay {
-    background: rgba(12,24,40,.88) !important;
-    color: #17283d !important;
-  }
-  #jbtRemoteMaintenanceOverlay .jbt-maint-card {
-    background: #ffffff !important;
-    color: #17283d !important;
-    border: 1px solid #d8e0e9 !important;
-  }
-  #jbtRemoteMaintenanceOverlay #jbtMaintTitle {
-    color: #17283d !important;
-    -webkit-text-fill-color: #17283d !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-  }
-  #jbtRemoteMaintenanceOverlay #jbtMaintMessage {
-    color: #475569 !important;
-    -webkit-text-fill-color: #475569 !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-  }
-  #jbtRemoteMaintenanceOverlay #jbtMaintActions button {
-    background: #17365d !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    opacity: 1 !important;
-  }
-  #jbtRemoteMaintenanceOverlay #jbtMaintActions button.jbt-maint-secondary {
-    background: #e8edf2 !important;
-    color: #17283d !important;
-    -webkit-text-fill-color: #17283d !important;
-  }
-
-  #jbtLoginModal, #jbtProfileModal {
-    color: #17283d !important;
-  }
-  #jbtLoginModal .jbt-login-card,
-  #jbtProfileModal .jbt-login-card {
-    background: #ffffff !important;
-    color: #17283d !important;
-    border: 1px solid #d8e0e9 !important;
-  }
-  #jbtLoginModal h3, #jbtLoginModal p, #jbtLoginModal label,
-  #jbtProfileModal h3, #jbtProfileModal p, #jbtProfileModal label {
-    color: #17283d !important;
-    -webkit-text-fill-color: #17283d !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-  }
-  #jbtLoginModal input, #jbtProfileModal input,
-  #jbtLoginModal select, #jbtProfileModal select {
-    background: #ffffff !important;
-    color: #17283d !important;
-    -webkit-text-fill-color: #17283d !important;
-    border: 1px solid #aab5c2 !important;
-    opacity: 1 !important;
-  }
-  #jbtLoginModal #jbtLoginSubmit,
-  #jbtProfileModal button[type="submit"] {
-    background: #17365d !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    opacity: 1 !important;
-  }
-  #jbtLoginModal #jbtLoginMode {
-    background: transparent !important;
-    color: #174ea6 !important;
-    -webkit-text-fill-color: #174ea6 !important;
-  }
-}
-</style>
-
-
-<!-- JBT FIX: keep administrator login above the remote-maintenance overlay -->
-<style id="jbt-admin-login-layer-fix">
-@media screen {
-  #jbtLoginModal { z-index: 2000002 !important; }
-  #jbtProfileModal { z-index: 2000003 !important; }
-  #jbtRemoteMaintenanceOverlay { z-index: 2000000 !important; }
-}
-</style>
-
-
-<!-- JBT FIX: block all background keyboard shortcuts while login/maintenance gate is active -->
-<script id="jbt-block-background-keyboard">
-(function () {
-  'use strict';
-  function visible(el) {
-    if (!el) return false;
-    const s = getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity || 1) !== 0;
-  }
-  function gateActive() {
-    return visible(document.getElementById('jbtRemoteMaintenanceOverlay')) ||
-           visible(document.getElementById('jbtLoginModal'));
-  }
-  function insideAllowedDialog(target) {
-    return !!(target && target.closest &&
-      (target.closest('#jbtLoginModal') || target.closest('#jbtProfileModal')));
-  }
-  function blockBackgroundKeys(e) {
-    // The startup firm picker is the only permitted screen before billing.
-    // Let its own Enter/arrow handler run, while keeping all other background keys locked.
-    const picker = document.getElementById('jbtCompanyPicker');
-    if (visible(picker) && ['Enter', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-    if (!gateActive() || insideAllowedDialog(e.target)) return;
-
-    // Keep the Administrator sign-in button keyboard-accessible.
-    const adminButton = e.target && e.target.closest &&
-      e.target.closest('#jbtMaintActions button');
-    if (e.key === 'Enter' && adminButton &&
-        /administrator sign in/i.test(adminButton.textContent || '')) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      adminButton.click();
-      return;
-    }
-
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  }
-  // Window capture runs before normal document-level SmartDesk keyboard shortcuts.
-  ['keydown', 'keypress', 'keyup'].forEach(type =>
-    window.addEventListener(type, blockBackgroundKeys, true)
-  );
-})();
-<\/script>
-
-
-<!-- JBT FIX: make startup firm selection Enter action reliable without unlocking billing behind gates -->
-<script id="jbt-startup-firm-enter-fix">
-(function () {
-  'use strict';
-  function isVisible(el) {
-    if (!el) return false;
-    const s = getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden';
-  }
-  window.addEventListener('keydown', function (event) {
-    const picker = document.getElementById('jbtCompanyPicker');
-    if (!isVisible(picker)) return;
-
-    // Firm picker is the active startup screen: Enter must confirm the chosen firm.
-    if (event.key === 'Enter') {
-      const target = event.target;
-      if (target && target.closest &&
-          (target.closest('#jbtLoginModal') || target.closest('#jbtProfileModal'))) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const enterButton = document.getElementById('jbtEnterCompany');
-      if (enterButton && !enterButton.disabled) enterButton.click();
-    }
-  }, true);
-})();
-<\/script>
-
-</body>
-    </html>
-  `);
-
+  // Desktop/browser behaviour remains the same: open a print-ready document.
+  const printWindow=window.open("","_blank","width=900,height=700");
+  if(!printWindow){alert("Please allow pop-ups for printing.");return;}
+  printWindow.document.open();
+  printWindow.document.write(printHtml);
   printWindow.document.close();
+  printWindow.focus();
+  setTimeout(()=>{try{printWindow.print();}catch(e){console.error(e);}},350);
 }
 
 
