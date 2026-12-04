@@ -997,7 +997,8 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
  button.red{background:#a63b3b!important;border-color:#873030!important}
  #billTable th,#billHistory th,#creditCustomerList th,#ledgerList th,#voucherList th,#reportOutput th{background:var(--jbt-tally-navy)!important;color:#fff!important;border-color:#526b88!important}
  #billTable td,#billHistory td,#creditCustomerList td,#ledgerList td,#voucherList td,#reportOutput td{color:var(--jbt-tally-ink)!important;border-color:#d8dfe7!important}
- #billTable tr:nth-child(even),#billHistory tr:nth-child(even),#ledgerList tr:nth-child(even),#voucherList tr:nth-child(even){background:#f4f7fa!important} #billingAdjustments,#billTotalsPanel,#accountingWorkspace{background:#f4f7fa!important;color:var(--jbt-tally-ink)!important;border:1px solid var(--jbt-tally-line)!important;border-radius:3px!important}
+ #billTable tr:nth-child(even),#billHistory tr:nth-child(even),#ledgerList tr:nth-child(even),#voucherList tr:nth-child(even){background:#f4f7fa!important}
+ #billingAdjustments,#billTotalsPanel,#accountingWorkspace{background:#f4f7fa!important;color:var(--jbt-tally-ink)!important;border:1px solid var(--jbt-tally-line)!important;border-radius:3px!important}
  #billingAdjustments label,#billingAdjustments .small,#billingAdjustments .jbt-adjust-grid td,#billTotalsPanel label,#billTotalsPanel p,#billTotalsPanel .small{color:var(--jbt-tally-ink)!important}
  #billingAdjustments .jbt-adjust-grid td{background:#fff!important;border-color:#d8dfe7!important}
  #grandTotal{color:#176344!important;background:#fff!important}
@@ -1996,7 +1997,8 @@ function calculateBillTotals(){
  const netAdjustments=cgst+sgst+igst+freight+labour-discount+otherCharges+roundOff;
  const calculated=Math.max(0,subtotal+netAdjustments);
  const grandInput=document.getElementById("grandTotal");
- if(!grandTotalManuallyEdited) grandInput.value=calculated.toFixed(2); document.getElementById("subtotalDisplay").textContent=subtotal.toFixed(2);
+ if(!grandTotalManuallyEdited) grandInput.value=calculated.toFixed(2);
+ document.getElementById("subtotalDisplay").textContent=subtotal.toFixed(2);
  document.getElementById("chargesDisplay").textContent=netAdjustments.toFixed(2);
  const tableTotal=document.getElementById("billTableGrandTotal");
  if(tableTotal)tableTotal.textContent="₹"+numericField("grandTotal").toFixed(2);
@@ -2995,7 +2997,8 @@ function renderBill(){
   const amount=document.createElement("td");amount.className="jbt-amount-cell";amount.textContent="₹"+Number(item.amount||0).toFixed(2);row.appendChild(amount);
   const action=document.createElement("td");action.className="no-print";
   const btn=document.createElement("button");btn.type="button";btn.className="red";btn.textContent="Delete";btn.onclick=()=>removeItem(index);action.appendChild(btn);row.appendChild(action);
-  body.appendChild(row); });
+  body.appendChild(row);
+ });
  calculateBillTotals();
 }
 
@@ -3994,7 +3997,8 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
           #paper,#paper *{visibility:visible!important;opacity:1!important;box-sizing:border-box!important;}
           #paper [hidden],#paper .no-print{display:none!important;}
           #paper .jbt-invoice{width:100%!important;max-width:none!important;margin:0!important;padding:${paperSize==="A5"?"3px":"6px"}!important;font-size:${paperSize==="A5"?"8px":"9px"}!important;}
-          #paper .jbt-invoice-header{gap:${paperSize==="A5"?"6px":"10px"}!important;padding-bottom:${paperSize==="A5"?"5px":"7px"}!important;border-bottom-width:2px!important;}          #paper .jbt-invoice-logo{max-width:${paperSize==="A5"?"42px":"52px"}!important;height:auto!important;}
+          #paper .jbt-invoice-header{gap:${paperSize==="A5"?"6px":"10px"}!important;padding-bottom:${paperSize==="A5"?"5px":"7px"}!important;border-bottom-width:2px!important;}
+          #paper .jbt-invoice-logo{max-width:${paperSize==="A5"?"42px":"52px"}!important;height:auto!important;}
           #paper .jbt-company-info h1{font-size:${paperSize==="A5"?"14px":"18px"}!important;margin-bottom:3px!important;}
           #paper .jbt-company-info p{font-size:${paperSize==="A5"?"7px":"8px"}!important;margin:2px 0!important;overflow-wrap:anywhere!important;}
           #paper .jbt-phone{min-width:0!important;padding-top:2px!important;}
@@ -4994,6 +4998,7 @@ document.addEventListener("keydown",function(event){
   }
  }
 },true);
+
 /* ADDITIONAL CHARGES — collapsed until requested by the user. */
 (function(){
  const toggle=document.getElementById("jbtToggleAdditionalCharges");
@@ -5992,7 +5997,8 @@ function qplSave(){
   localStorage.setItem(qplStorageKey(),JSON.stringify(lists));
   qplCurrentId = data.id;
 
-  document.getElementById("qplStatus").textContent = "List saved successfully.";  qplRenderSaved();
+  document.getElementById("qplStatus").textContent = "List saved successfully.";
+  qplRenderSaved();
 }
 
 function qplRenderSaved(){
@@ -6418,6 +6424,8 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
 #jbtLoginModal button{border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}
 #jbtLoginSubmit{background:#17283d;color:#fff}
 #jbtLoginCancel{display:none!important;background:#e8edf2;color:#17283d}
+#jbtLoginModal #jbtLoginMode{display:block!important;width:100%!important;min-height:34px!important;margin-top:12px!important;padding:8px!important;border:0!important;background:transparent!important;color:#174ea6!important;-webkit-text-fill-color:#174ea6!important;text-align:center!important;text-decoration:underline!important;font-size:14px!important;opacity:1!important;visibility:visible!important}
+#jbtLoginFeedback{white-space:normal!important}
 
 </style>
 
@@ -6430,7 +6438,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   <input id="jbtLoginUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="Enter username">
   <label for="jbtLoginPassword">Password</label>
   <input id="jbtLoginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Enter password">
-  <div class="jbt-login-actions"><button id="jbtLoginCancel" type="button" hidden>Cancel</button><button id="jbtLoginSubmit" type="submit">Sign in</button></div><button id="jbtLoginMode" type="button">New here? Create an account</button>
+  <div class="jbt-login-actions"><button id="jbtLoginCancel" type="button" hidden>Cancel</button><button id="jbtLoginSubmit" type="submit">Sign in</button></div><div id="jbtLoginFeedback" role="status" aria-live="polite" style="display:none;margin-top:12px;padding:9px 10px;border-radius:7px;background:#fff4df;color:#7a4100;font:13px/1.4 Arial,sans-serif;overflow-wrap:anywhere"></div><button id="jbtLoginMode" type="button">New here? Create an account</button>
  </form>
 </div>
 <div id="jbtProfileModal" role="dialog" aria-modal="true" aria-labelledby="jbtProfileTitle">
@@ -6497,7 +6505,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
 
  let db=null,auth=null,user=null,unsubscribe=null,ready=false,applyingRemote=false;
  let pending={};
- function status(s){if(statusEl)statusEl.textContent=s;}
+ function status(s){if(statusEl)statusEl.textContent=s;const box=document.getElementById('jbtLoginFeedback');if(box&&loginModal&&loginModal.style.display!=='none'){box.textContent=s||'';box.style.display=s?'block':'none';}}
  function paintAccount(u){const signed=!!u;const display=(u&&u.displayName)||((u&&u.email||'').split('@')[0])||'SmartDesk User';if(accountName)accountName.textContent=signed?display:'Not signed in';if(accountSub)accountSub.textContent=signed?'Signed in · Cloud account':'Sign in to sync your data';if(accountAvatar)accountAvatar.textContent=signed?(display.trim().charAt(0).toUpperCase()||'♙'):'♙';if(loginBtn){loginBtn.textContent=signed?'Account connected':'Sign in / Sign up';loginBtn.style.display=signed?'none':'';}if(logoutBtn)logoutBtn.style.display=signed?'block':'none';if(editProfileBtn)editProfileBtn.style.display=signed?'block':'none';}
  function shouldSync(k){return (/^jaiV\d+_/.test(k)&&!/_currentDraft$/.test(k))||/^JBT_QUICK_LISTS_/.test(k);}
  function docId(k){return btoa(unescape(encodeURIComponent(k))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
@@ -6516,9 +6524,17 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   const previous=keyWriteChains.get(k)||Promise.resolve(true);
   const task=previous.catch(()=>false).then(async()=>{
    if(!ready||!user)return false;
-   const latest=localStorage.getItem(k);
-   if(latest===null){await refFor(k).delete();return true;}
-   await refFor(k).set({key:k,value:latest,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   const ref=refFor(k);let committedValue=null;
+   await db.runTransaction(async tx=>{
+    const snap=await tx.get(ref);
+    const latest=localStorage.getItem(k);
+    if(latest===null){tx.delete(ref);committedValue=null;return;}
+    let value=latest;
+    if(snap.exists){const cloud=(snap.data()||{}).value||'';if(/_records$/.test(k))value=mergeBillRecords(latest,cloud);else if(/deletedBills$/.test(k))value=mergeDeletedBillIds(latest,cloud);}
+    tx.set(ref,{key:k,value,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+    committedValue=value;
+   });
+   if(committedValue!==null&&committedValue!==localStorage.getItem(k)){applyingRemote=true;try{rawSet.call(localStorage,k,committedValue);}finally{applyingRemote=false;}refreshVisibleData();}
    return true;
   }).catch(e=>{console.error('JBT cloud write:',e);queueChange(k,localStorage.getItem(k));status('Waiting to sync: '+(e.code||'offline'));return false;});
   keyWriteChains.set(k,task);return task;
@@ -6533,16 +6549,19 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   let local=[],cloud=[];try{local=JSON.parse(localValue||'[]');}catch(e){}try{cloud=JSON.parse(cloudValue||'[]');}catch(e){}
   if(!Array.isArray(local)||!Array.isArray(cloud))return cloudValue;
   const merged=new Map();
-  // Cloud copy wins for an existing bill ID (it may contain later edits); local-only bills are retained.
   cloud.forEach((r,i)=>{if(r&&typeof r==='object'){const id=String(r.id||r.invoice||('cloud-'+i));merged.set(id,r);}});
-  local.forEach((r,i)=>{if(r&&typeof r==='object'){const id=String(r.id||r.invoice||('local-'+i));if(!merged.has(id))merged.set(id,r);}});
+  local.forEach((r,i)=>{if(!r||typeof r!=='object')return;const id=String(r.id||r.invoice||('local-'+i));const old=merged.get(id);if(!old||Number(r._jbtSyncAt||0)>Number(old._jbtSyncAt||0))merged.set(id,r);});
   return JSON.stringify(Array.from(merged.values()));
+ }
+ function mergeDeletedBillIds(localValue,cloudValue){
+  let a=[],b=[];try{a=JSON.parse(localValue||'[]');}catch(e){}try{b=JSON.parse(cloudValue||'[]');}catch(e){}
+  return JSON.stringify(Array.from(new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])].map(String))));
  }
  function readDeletedBills(){try{return new Set(JSON.parse(localStorage.getItem(key('deletedBills'))||'[]').map(String));}catch(e){return new Set();}}
  function filterDeletedBills(value){let a=[];try{a=JSON.parse(value||'[]');}catch(e){}if(!Array.isArray(a))return value;const gone=readDeletedBills();return JSON.stringify(a.filter(r=>r&&!gone.has(String(r.id||r.invoice||''))));}
  function refreshVisibleData(){try{if(typeof showHistory==='function')showHistory();if(typeof updateDashboard==='function')updateDashboard();if(typeof updateCreditViewer==='function')updateCreditViewer();if(typeof refreshAccounting==='function')refreshAccounting();}catch(e){console.warn('JBT refresh UI:',e);}}
  async function refreshCloudNow(){
-  if(!ready||!user||!navigator.onLine){status('Connect to cloud before refreshing');return;}
+  if(!ready||!user){status('Sign in to refresh cloud data');return;}
   refreshBtn.disabled=true;status('Refreshing cloud data…');
   try{
    const col=db.collection('smartdeskUsers').doc(user.uid).collection('data');
@@ -6560,7 +6579,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   finally{refreshBtn.disabled=!ready;}
  }
  async function flushPending(){
-  if(!ready||!navigator.onLine)return;
+  if(!ready||!user)return;
   const keys=Object.keys(pending);
   for(const k of keys){
    if(!shouldSync(k)){delete pending[k];savePending();continue;}
@@ -6688,20 +6707,21 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    const email=username+'@users.jai-bharattimbers.com';
    status(signupMode?'Creating account…':'Signing in…');loginSubmit.disabled=true;loginBtn.disabled=true;
    try{
-    // Android WebView can incorrectly report navigator.onLine=false even with working Wi-Fi.
-    // Never block Firebase authentication based only on that browser flag.
-    if(auth.setPersistence){
-     try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}
-     catch(persistenceError){console.warn('JBT auth persistence:',persistenceError);}
+    if(navigator.onLine&&auth.setPersistence)await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    if(!navigator.onLine){
+     if(signupMode)throw Object.assign(new Error('Creating an account requires internet.'),{code:'auth/network-request-failed'});
+     const cached=await verifyOfflineLogin(username,password);
+     if(!cached)throw Object.assign(new Error('Offline login is available only for a username and password previously verified online on this PC.'),{code:'auth/network-request-failed'});
+     enterOffline(cached);return;
     }
     if(signupMode){
      const credential=await auth.createUserWithEmailAndPassword(email,password);
-     try{await credential.user.updateProfile({displayName:fullName});}catch(profileError){console.warn('JBT initial profile name:',profileError);}
-     try{await cacheOfflineLogin(username,password,fullName);}catch(cacheError){console.warn('JBT offline login cache skipped:',cacheError);}
+     await credential.user.updateProfile({displayName:fullName});
+     await cacheOfflineLogin(username,password,fullName);
      enterOnline(credential.user);status('Account created. Cloud sync starting…');
     }else{
      const credential=await auth.signInWithEmailAndPassword(email,password);
-     try{await cacheOfflineLogin(username,password,credential.user.displayName||username);}catch(cacheError){console.warn('JBT offline login cache skipped:',cacheError);}
+     await cacheOfflineLogin(username,password,credential.user.displayName||username);
      enterOnline(credential.user);
     }
    }
@@ -6732,9 +6752,26 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   profileForm.addEventListener('submit',async e=>{e.preventDefault();const u=auth.currentUser;if(!u)return;const name=profileNameInput.value.trim(),newPass=profilePasswordInput.value;if(!name){status('Enter your display name');return;}if(newPass&&newPass.length<6){status('New password must be at least 6 characters');return;}profileSave.disabled=true;try{await u.updateProfile({displayName:name});if(newPass)await u.updatePassword(newPass);paintAccount(u);closeProfileDialog();status('Profile updated ✓');}catch(err){console.error('JBT profile update:',err);status(err.code==='auth/requires-recent-login'?'For password changes, log out and sign in again, then retry.':'Profile update failed: '+(err.code||err.message));}finally{profileSave.disabled=false;}});
   const originalSet=Storage.prototype.setItem;
   Storage.prototype.setItem=function(k,v){
-   originalSet.call(this,k,v);
+   let next=String(v);
+   if(this===localStorage&&!applyingRemote&&/_records$/.test(String(k))){
+    try{
+     const before=JSON.parse(localStorage.getItem(String(k))||'[]');
+     const after=JSON.parse(next);
+     if(Array.isArray(before)&&Array.isArray(after)){
+      const oldById=new Map(before.filter(x=>x&&typeof x==='object').map((x,i)=>[String(x.id||x.invoice||('old-'+i)),x]));
+      const stamp=Date.now();
+      next=JSON.stringify(after.map((record,i)=>{
+       if(!record||typeof record!=='object')return record;
+       const id=String(record.id||record.invoice||('new-'+i));
+       const old=oldById.get(id);
+       return !old||JSON.stringify(old)!==JSON.stringify(record)?{...record,_jbtSyncAt:stamp}:record;
+      }));
+     }
+    }catch(stampError){console.warn('JBT record sync timestamp skipped:',stampError);}
+   }
+   originalSet.call(this,k,next);
    if(this===localStorage&&shouldSync(String(k))&&!applyingRemote){
-    if(ready)pushKey(String(k),String(v));else queueChange(String(k),String(v));
+    if(ready)pushKey(String(k),next);else queueChange(String(k),next);
    }
   };
   const originalRemove=Storage.prototype.removeItem;
@@ -6754,6 +6791,8 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    if(gatePassed&&!offlineSession&&auth.currentUser){status('Internet back — syncing…');if(!ready)startSync(auth.currentUser);else await flushPending();}
   });
   window.addEventListener('offline',()=>status('Offline — changes saved on this device'));
+  window.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)flushPending();});
+  setInterval(()=>{if(ready&&user&&Object.keys(pending).length)flushPending();},12000);
   if(!navigator.onLine)status('Offline — changes saved on this device');
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
@@ -6990,7 +7029,8 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   const fieldName=reversed?m[2]:m[1], itemNo=Number(reversed?m[1]:m[2]), value=(reversed?m[3]:m[3]).trim();
   const key=({qty:'quantity',dimension:'size',product:'name','item name':'name'})[fieldName.toLowerCase()]||fieldName.toLowerCase();
   const index=itemNo-1;
-  if(!Number.isInteger(index)||index<0||!body||!body.children[index]){say('I cannot find item number '+itemNo+' in the currently loaded bill. Open the required saved bill first, if it is an old bill.');return true;}  if(key==='delete'||key==='remove'){say('To avoid accidental deletion, use the Delete button on the exact bill row.');return true;}
+  if(!Number.isInteger(index)||index<0||!body||!body.children[index]){say('I cannot find item number '+itemNo+' in the currently loaded bill. Open the required saved bill first, if it is an old bill.');return true;}
+  if(key==='delete'||key==='remove'){say('To avoid accidental deletion, use the Delete button on the exact bill row.');return true;}
   const selector='[data-item-index="'+index+'"][data-item-key="'+key+'"]';
   const field=body.querySelector(selector);
   if(!field){say('I found item '+itemNo+', but that field cannot be edited inline.');return true;}
@@ -7310,7 +7350,9 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  const actions=document.getElementById('jbtMaintActions');
  let auth=null,db=null,currentUser=null;
  let wasPaused=localStorage.getItem('JBT_MAINTENANCE_ACTIVE')==='1';
+ let latestMaintenanceData=null;
  function render(data){
+  latestMaintenanceData=data||null;
   const active=!!(data&&data.enabled);
   overlay.style.display=active?'flex':'none';
   if(active){
@@ -7318,7 +7360,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
    if(!wasPaused){wasPaused=true;try{if(auth&&auth.currentUser)auth.signOut();}catch(e){console.warn('JBT forced sign-out:',e);}}
    const login=document.getElementById('jbtLoginModal');if(login)login.style.display='none';
   }else{
-   if(wasPaused){wasPaused=false;localStorage.removeItem('JBT_MAINTENANCE_ACTIVE');const login=document.getElementById('jbtLoginModal');if(login)login.style.display='flex';const status=document.getElementById('jbtCloudStatus');if(status)status.textContent='Maintenance ended. Please sign in to continue.';}
+   if(wasPaused){wasPaused=false;localStorage.removeItem('JBT_MAINTENANCE_ACTIVE');const login=document.getElementById('jbtLoginModal');if(login)login.style.display=auth&&auth.currentUser?'none':'flex';const status=document.getElementById('jbtCloudStatus');if(status)status.textContent=auth&&auth.currentUser?'Maintenance ended. You are already signed in.':'Maintenance ended. Please sign in to continue.';}
    return;
   }
   message.textContent=(data.message||'The administrator has temporarily paused billing.')+'\n\nYour saved company data has not been deleted. Please contact the administrator.';
@@ -7344,7 +7386,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  function init(){
   if(!window.firebase||!firebase.apps||!firebase.apps.length)return;
   try{auth=firebase.auth();db=firebase.firestore();}catch(e){console.warn('JBT maintenance control unavailable:',e);return;}
-  auth.onAuthStateChanged(u=>{currentUser=u||null;});
+  auth.onAuthStateChanged(u=>{currentUser=u||null;if(latestMaintenanceData&&latestMaintenanceData.enabled)render(latestMaintenanceData);});
   db.collection('smartdeskControl').doc('maintenance').onSnapshot(snap=>render(snap.exists?snap.data():null),err=>{
    // Fail open on network/rules errors: do not accidentally strand billing users.
    console.warn('JBT maintenance status unavailable:',err);
