@@ -67,49 +67,26 @@ public class MainActivity extends Activity {
     }
 
     private void loadLatestHtmlBeforeStartup() {
+        // Always start from the HTML packaged in this APK. The old startup path
+        // downloaded Firebase Hosting HTML first, so a stale/broken website build
+        // could silently replace the known-good tablet app on every launch.
+        // Keep localStorage untouched; only the HTML source selection changes.
         updateExecutor.execute(() -> {
-            HttpURLConnection c = null;
-            File temp = new File(getFilesDir(), "smartdesk_latest.tmp");
-            File target = new File(getFilesDir(), "smartdesk_latest.html");
-            String startupHtml = null;
-            try {
-                c = (HttpURLConnection) new URL(UPDATE_URL).openConnection();
-                c.setConnectTimeout(12000);
-                c.setReadTimeout(20000);
-                c.setUseCaches(false);
-                c.setRequestProperty("Cache-Control", "no-cache, no-store");
-                c.setRequestProperty("Pragma", "no-cache");
-                if (c.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    String remote;
-                    try (InputStream in = c.getInputStream()) { remote = readFully(in); }
-                    String lower = remote.toLowerCase(java.util.Locale.ROOT);
-                    if (remote.length() > 10000 && lower.contains("<html") &&
-                        lower.contains("jai bharat") && lower.contains("jai-bharat-timbers")) {
-                        try (FileOutputStream out = new FileOutputStream(temp, false)) {
-                            out.write(remote.getBytes(StandardCharsets.UTF_8));
-                            out.getFD().sync();
-                        }
-                        if (target.exists() && !target.delete()) throw new IllegalStateException("Could not replace cached app");
-                        if (!temp.renameTo(target)) throw new IllegalStateException("Could not save updated app");
-                        startupHtml = remote;
-                    }
-                }
-            } catch (Exception ignored) {
-                // Offline or hosting unavailable: retain the last known-good cached/bundled app.
-            } finally {
-                if (c != null) c.disconnect();
-                if (temp.exists()) temp.delete();
+            String startupHtml;
+            try (InputStream in = getAssets().open("index.html")) {
+                startupHtml = readFully(in);
+            } catch (Exception assetError) {
+                startupHtml = readStartupHtml();
             }
-            if (startupHtml == null) startupHtml = readStartupHtml();
             final String htmlToLoad = startupHtml;
             runOnUiThread(() -> {
                 if (webView != null && !isFinishing()) {
-                    webView.loadDataWithBaseURL(APP_BASE_URL, applyAndroidHtmlFixes(htmlToLoad), "text/html", "UTF-8", null);
+                    webView.loadDataWithBaseURL(APP_BASE_URL,
+                        applyAndroidHtmlFixes(htmlToLoad), "text/html", "UTF-8", null);
                 }
             });
         });
     }
-
 
     // Hide the Android status bar (clock, notifications and battery) while SmartDesk is open.
     // Android may temporarily reveal system bars on an edge swipe; IMMERSIVE_STICKY hides them again.
