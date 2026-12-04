@@ -1,6 +1,13 @@
 package com.jaibharat.smartdesk;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
+import android.speech.tts.TextToSpeech;
+import android.os.Build;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -29,6 +36,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.ArrayList;
+import java.util.Locale;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private FrameLayout root;
@@ -39,6 +49,10 @@ public class MainActivity extends Activity {
     private static final String APP_BASE_URL = "https://jai-bharat-timbers.web.app/";
     private static final String UPDATE_URL = APP_BASE_URL + "?jbt_app_update=1";
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private static final int AUDIO_PERMISSION_REQUEST = 4103;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech textToSpeech;
+    private String pendingSpeechLanguage = "en-IN";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,6 +73,7 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        textToSpeech = new TextToSpeech(this, status -> { if (status == TextToSpeech.SUCCESS && textToSpeech != null) textToSpeech.setLanguage(new Locale("en", "IN")); });
         hideSystemStatusBar();
         // Fetch the newest hosted SmartDesk HTML before showing the login screen.
         // If the network is unavailable, start from the last known-good cached/bundled copy.
@@ -225,6 +240,75 @@ public class MainActivity extends Activity {
         return html;
     }
 
+    private void startNativeSpeechRecognition() {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                sendVoiceStatus("Speech recognition service is unavailable on this tablet. Install or enable a speech recognition service.");
+                return;
+            }
+            if (speechRecognizer != null) {
+                try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                speechRecognizer = null;
+            }
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { sendVoiceStatus("Listening… speak now."); }
+                @Override public void onBeginningOfSpeech() { sendVoiceStatus("Speech detected…"); }
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() { sendVoiceStatus("Processing your voice…"); }
+                @Override public void onError(int error) {
+                    String message;
+                    switch (error) {
+                        case SpeechRecognizer.ERROR_AUDIO: message = "Microphone audio error. Check the tablet microphone."; break;
+                        case SpeechRecognizer.ERROR_CLIENT: message = "Voice capture was interrupted. Tap Speak once and try again."; break;
+                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: message = "Microphone permission is required. Allow it in Android app settings."; break;
+                        case SpeechRecognizer.ERROR_NETWORK:
+                        case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: message = "Speech service network error. Check internet connection."; break;
+                        case SpeechRecognizer.ERROR_NO_MATCH:
+                        case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: message = "No words recognised. Speak after tapping Speak."; break;
+                        default: message = "Speech recognition failed (code " + error + ").";
+                    }
+                    sendVoiceStatus(message);
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        String spoken = matches.get(0);
+                        if (webView != null) webView.evaluateJavascript(
+                            "if(window.jbtAiReceiveSpeech)window.jbtAiReceiveSpeech(" + JSONObject.quote(spoken) + ");", null);
+                    } else sendVoiceStatus("No words recognised. Please try again.");
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingSpeechLanguage);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingSpeechLanguage);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            sendVoiceStatus("Could not start microphone: " + (e.getMessage() == null ? "unknown error" : e.getMessage()));
+        }
+    }
+
+    private void sendVoiceStatus(String message) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+            "if(window.jbtAiVoiceError)window.jbtAiVoiceError(" + JSONObject.quote(message) + ");" +
+            "else {var s=document.getElementById('jbtAiStatus');if(s)s.textContent=" + JSONObject.quote(message) + ";}", null));
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AUDIO_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNativeSpeechRecognition();
+            else sendVoiceStatus("Microphone permission denied. Allow Microphone for JBT SmartDesk in Android Settings.");
+        }
+    }
+
     private void configureWebView(WebView view) {
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -255,6 +339,29 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, "Could not open WhatsApp", Toast.LENGTH_LONG).show();
                 }
+            });
+        }
+
+        @JavascriptInterface public void startSpeechRecognition(String language) {
+            runOnUiThread(() -> {
+                pendingSpeechLanguage = (language == null || language.trim().isEmpty()) ? "en-IN" : language.trim();
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION_REQUEST);
+                    else startNativeSpeechRecognition();
+                    return;
+                }
+                startNativeSpeechRecognition();
+            });
+        }
+
+        @JavascriptInterface public void speakText(String text) {
+            runOnUiThread(() -> {
+                if (textToSpeech == null) {
+                    Toast.makeText(MainActivity.this, "Text-to-speech is not ready yet", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                textToSpeech.setLanguage(Locale.forLanguageTag(pendingSpeechLanguage));
+                textToSpeech.speak(text == null ? "" : text, TextToSpeech.QUEUE_FLUSH, null, "jbt-read-items");
             });
         }
 
@@ -343,6 +450,12 @@ public class MainActivity extends Activity {
             fileCallback = null;
         }
     }
+    @Override protected void onDestroy() {
+        if (speechRecognizer != null) { try { speechRecognizer.destroy(); } catch (Exception ignored) {} speechRecognizer = null; }
+        if (textToSpeech != null) { try { textToSpeech.stop(); textToSpeech.shutdown(); } catch (Exception ignored) {} textToSpeech = null; }
+        super.onDestroy();
+    }
+
     @Override public void onBackPressed() {
         // First close an in-app print preview. Do not let Android Back exit SmartDesk
         // while a Quick Product List or invoice preview is open.
