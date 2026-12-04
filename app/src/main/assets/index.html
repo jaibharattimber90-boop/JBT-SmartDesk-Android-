@@ -4034,7 +4034,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
           @page{size:${paperSize==="A5"?"148mm 210mm":"210mm 297mm"};margin:${paperSize==="A5"?"4mm":"8mm"};}
           ${paperSize === "A5" ? "#paper{width:100%!important;min-height:0!important;padding:0!important;}#paper .a5-bill{display:block!important;}" : ""}
           html,body{background:white!important;padding:0!important;margin:0!important;width:auto!important;height:auto!important;overflow:visible!important;}
-          #paper{display:block!important;position:static!important;float:none!important;max-width:none!important;width:100%!important;margin:0!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#30251d!important;opacity:1!important;transform:none!important;}
+          #paper{display:block!important;position:static!important;float:none!important;max-width:none!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#30251d!important;opacity:1!important;transform:none!important;break-after:auto!important;page-break-after:auto!important;}
           #paper,#paper *{visibility:visible!important;opacity:1!important;box-sizing:border-box!important;}
           #paper [hidden],#paper .no-print{display:none!important;}
           #paper .jbt-invoice{width:100%!important;max-width:none!important;margin:0!important;padding:${paperSize==="A5"?"3px":"6px"}!important;font-size:${paperSize==="A5"?"8px":"9px"}!important;}
