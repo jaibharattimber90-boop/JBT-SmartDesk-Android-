@@ -274,7 +274,16 @@ public class MainActivity extends Activity {
                 @Override public void onResults(Bundle results) {
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty()) {
+                        // Prefer a candidate containing known shop vocabulary when Android returns alternatives.
                         String spoken = matches.get(0);
+                        int bestScore = -1;
+                        for (String candidate : matches) {
+                            String lower = candidate.toLowerCase(Locale.ROOT);
+                            int score = 0;
+                            for (String word : new String[]{"ply", "wood", "aaiwood", "ai wood", "lam", "sunmica", "mm", "by", "rate", "piece"})
+                                if (lower.contains(word)) score += 3;
+                            if (score > bestScore) { bestScore = score; spoken = candidate; }
+                        }
                         if (webView != null) webView.evaluateJavascript(
                             "if(window.jbtAiReceiveSpeech)window.jbtAiReceiveSpeech(" + JSONObject.quote(spoken) + ");", null);
                     } else sendVoiceStatus("No words recognised. Please try again.");
@@ -287,7 +296,16 @@ public class MainActivity extends Activity {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingSpeechLanguage);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingSpeechLanguage);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+            // Bias Android's speech engine toward the words actually used in this timber shop.
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                intent.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,
+                    new ArrayList<>(java.util.Arrays.asList(
+                        "plywood", "ply wood", "ply", "aaiwood", "ai wood", "eye wood",
+                        "laminate", "sunmica", "8 by 4", "19 mm", "12 mm", "18 mm",
+                        "quantity", "pieces", "rate", "wood", "teak", "door", "hardware"
+                    )));
+            }
             speechRecognizer.startListening(intent);
         } catch (Exception e) {
             sendVoiceStatus("Could not start microphone: " + (e.getMessage() == null ? "unknown error" : e.getMessage()));
