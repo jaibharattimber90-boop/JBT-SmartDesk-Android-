@@ -4233,6 +4233,7 @@ function openInvoicePreview(invoiceHtml, paperSize="A4"){
  </div>
 </div>
 <div id="jbtSeparateBillingResults" role="dialog" aria-modal="true" aria-label="Separate bills created"><div class="jbt-sb-panel"><h2>Separate Bills Created</h2><p id="jbtSbResultSummary"></p><div id="jbtSbResultList"></div><div class="jbt-sb-actions"><button type="button" class="cancel" id="jbtSbCloseResults">Close</button><button type="button" id="jbtSbCombinedPreview">Preview Combined Bill (Optional)</button></div></div></div>
+<!-- Separate Billing release v1.5: category/product split, shared or unique invoices, optional combined preview -->
 <script id="jbtSeparateBillingFeature">
 (function(){
  const $=id=>document.getElementById(id);let lastCreated=[],lastCombined=null,lastPaper='A4';
