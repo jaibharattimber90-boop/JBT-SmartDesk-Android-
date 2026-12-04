@@ -2288,6 +2288,9 @@ window.jbtHandleRemoteDraft=function(storageKey,rawValue){
 function switchFirm(){
  saveDraft();
  currentFirm=document.getElementById("firmSelect").value;
+ invoiceReservedForDraftId=null;
+ invoiceReservationPromise=null;
+ activeDraftId=null;
  document.getElementById("dashboardFirmSelect").value=currentFirm;
  items=[];
  savedRecordId=null;
@@ -4277,7 +4280,7 @@ function terminateLiveDraft(id){
  if(!confirm("Terminate this in-progress bill? It will be removed from live Bill History on both devices."))return;
  localStorage.removeItem(liveDraftKey(id));
  if(activeDraftId===id){
-  localStorage.removeItem(draftKey());activeDraftId=null;items=[];savedRecordId=null;pendingPdfImportSourceInvoice="";
+  localStorage.removeItem(draftKey());activeDraftId=null;invoiceReservedForDraftId=null;items=[];savedRecordId=null;pendingPdfImportSourceInvoice="";
   loadingData=true;["customerName","customerMobile","customerAddress","productName","quantity","rate","size","invoiceNumber"].forEach(k=>{const el=document.getElementById(k);if(el)el.value="";});
   document.getElementById("billDate").value=today();document.getElementById("amountReceived").value="0";resetBillAdjustments();renderBill();updateCalculation();loadingData=false;
  }
