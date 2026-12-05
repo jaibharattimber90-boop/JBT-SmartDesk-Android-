@@ -1550,7 +1550,8 @@ Enter product details to calculate amount.
   <tr><td>Subtotal (₹)</td><td><input type="number" id="subtotalInput" min="0" step="0.01" value="0" aria-label="Subtotal"></td><td>CGST (₹)</td><td><input type="number" id="cgstInput" min="0" step="0.01" value="0" aria-label="CGST"></td></tr>
   <tr><td>SGST (₹)</td><td><input type="number" id="sgstInput" min="0" step="0.01" value="0" aria-label="SGST"></td><td>IGST (₹)</td><td><input type="number" id="igstInput" min="0" step="0.01" value="0" aria-label="IGST"></td></tr>
   <tr><td>Freight (₹)</td><td><input type="number" id="freightInput" step="0.01" value="0" aria-label="Freight"></td><td>Labour (₹)</td><td><input type="number" id="labourInput" step="0.01" value="0" aria-label="Labour"></td></tr>
-  <tr><td>Discount (₹)</td><td><input type="number" id="discountInput" min="0" step="0.01" value="0" aria-label="Discount"></td><td>Other Charges (₹)</td><td><input type="number" id="otherChargesInput" step="0.01" value="0" aria-label="Other Charges"></td></tr>
+  <tr><td>Discount Type</td><td><select id="discountMode" aria-label="Discount type"><option value="amount">Fixed ₹</option><option value="percent">Percentage %</option></select></td><td>Discount Value</td><td><input type="number" id="discountInput" min="0" step="0.01" value="0" aria-label="Discount value"></td></tr>
+  <tr id="discountBaseRow"><td>Apply % on amount (optional)</td><td><input type="number" id="discountBaseInput" min="0" step="0.01" value="0" placeholder="Blank / 0 = full subtotal" aria-label="Amount eligible for percentage discount"></td><td>Other Charges (₹)</td><td><input type="number" id="otherChargesInput" step="0.01" value="0" aria-label="Other Charges"></td></tr>
   <tr><td>Round Off Mode</td><td><select id="roundOffMode"><option value="auto">Auto — nearest ₹1</option><option value="manual">Manual — editable</option></select></td><td>Round Off (₹)</td><td><input type="number" id="roundOffInput" step="0.01" value="0" aria-label="Round Off"></td></tr>
  </tbody></table>
 </div>
@@ -1969,7 +1970,13 @@ function calculateBillTotals(){
  const subtotalInput=document.getElementById("subtotalInput");
  if(!subtotalManuallyEdited) subtotalInput.value=itemSubtotal.toFixed(2);
  const subtotal=numericField("subtotalInput");
- const discount=numericField("discountInput");
+ const discountMode=document.getElementById("discountMode")?.value||"amount";
+ const discountValue=numericField("discountInput");
+ const discountBase=numericField("discountBaseInput");
+ const eligibleDiscountBase=discountBase>0?Math.min(subtotal,discountBase):subtotal;
+ const discount=discountMode==="percent"?Math.min(subtotal,eligibleDiscountBase*discountValue/100):Math.min(subtotal,discountValue);
+ const discountBaseRow=document.getElementById("discountBaseRow");
+ if(discountBaseRow)discountBaseRow.style.display=discountMode==="percent"?"":"none";
  const taxableBase=Math.max(0,subtotal-discount);
  const gstMode=document.getElementById("gstMode")?.value||"manual";
  const cgstField=document.getElementById("cgstInput");
@@ -2010,7 +2017,7 @@ function calculateBillTotals(){
  [cgstField,sgstField,igstField].forEach(field=>{field.readOnly=!manual;field.style.background=manual?"":"#f1f1f1";});
  const help=document.getElementById("gstModeHelp");
  if(help)help.textContent=gstMode==="auto_cgst_sgst"?"Automatic 18% GST: 9% CGST + 9% SGST.":gstMode==="auto_igst"?"Automatic 18% IGST for an inter-state supply.":gstMode==="gst_free"?"GST is set to zero for this bill.":"Manual mode: enter CGST, SGST or IGST amounts yourself.";
- return {itemSubtotal,subtotal,cgst,sgst,igst,gstMode,freight,labour,discount,otherCharges,roundOff,roundOffMode,grandTotal:numericField("grandTotal")};
+ return {itemSubtotal,subtotal,cgst,sgst,igst,gstMode,freight,labour,discount,discountMode,discountValue,discountBase,otherCharges,roundOff,roundOffMode,grandTotal:numericField("grandTotal")};
 }
 
 function readBillAdjustments(){
@@ -2027,7 +2034,9 @@ function setBillAdjustments(data={}){
   igstInput:data.igst,
   freightInput:data.freight,
   labourInput:data.labour,
-  discountInput:data.discount,
+  discountInput:data.discountValue!==undefined?data.discountValue:data.discount,
+  discountMode:data.discountMode||"amount",
+  discountBaseInput:data.discountBase||0,
   otherChargesInput:data.otherCharges,
   roundOffInput:data.roundOff,
   grandTotal:data.total
@@ -2044,6 +2053,9 @@ function resetBillAdjustments(){
  subtotalManuallyEdited=false;
  grandTotalManuallyEdited=false;
  document.getElementById("gstMode").value="manual";
+ document.getElementById("discountMode").value="amount";
+ document.getElementById("discountBaseInput").value="0";
+ document.getElementById("discountInput").value="0";
  document.getElementById("roundOffMode").value="auto";
  [
   "subtotalInput","cgstInput","sgstInput","igstInput","freightInput",
@@ -2120,7 +2132,7 @@ function saveDraft(){
   rate:document.getElementById("rate").value,
   items:items,
   gstMode:document.getElementById("gstMode").value,
-  adjustments:{roundOffMode:document.getElementById("roundOffMode").value,subtotal:numericField("subtotalInput"),cgst:numericField("cgstInput"),sgst:numericField("sgstInput"),igst:numericField("igstInput"),freight:numericField("freightInput"),labour:numericField("labourInput"),discount:numericField("discountInput"),otherCharges:numericField("otherChargesInput"),roundOff:numericField("roundOffInput"),total:numericField("grandTotal"),subtotalManuallyEdited,grandTotalManuallyEdited},
+  adjustments:{roundOffMode:document.getElementById("roundOffMode").value,subtotal:numericField("subtotalInput"),cgst:numericField("cgstInput"),sgst:numericField("sgstInput"),igst:numericField("igstInput"),freight:numericField("freightInput"),labour:numericField("labourInput"),discount:calculateBillTotals().discount,discountMode:document.getElementById("discountMode")?.value||"amount",discountValue:numericField("discountInput"),discountBase:numericField("discountBaseInput"),otherCharges:numericField("otherChargesInput"),roundOff:numericField("roundOffInput"),total:numericField("grandTotal"),subtotalManuallyEdited,grandTotalManuallyEdited},
   savedRecordId:savedRecordId,
   invoiceReserved:!!(activeDraftId&&invoiceReservedForDraftId===activeDraftId),
   sourceInvoice:pendingPdfImportSourceInvoice,
@@ -6771,7 +6783,7 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
  const $=id=>document.getElementById(id);
  const panel=$('jbtAiPanel'),messages=$('jbtAiMessages'),input=$('jbtAiInput'),status=$('jbtAiStatus'),confirmBox=$('jbtAiConfirm');
  if(!panel||!messages||!input)return;
- let pendingItem=null,pendingQplItem=null,recognition=null,listening=false;
+ let pendingItem=null,pendingQplItem=null,pendingRateEdit=null,recognition=null,listening=false;
  function say(text,who='bot'){
   const el=document.createElement('div');el.className='jbt-ai-msg '+(who==='user'?'jbt-ai-user':'jbt-ai-bot');el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;
  }
@@ -7073,6 +7085,21 @@ document.getElementById("qplRows").addEventListener("keydown",function(e){
   }catch(e){status.textContent='आइटम लिस्ट नहीं पढ़ी जा सकी: '+(e.message||e);}
  }
  function handle(text){const t=normalizeVoiceWords(text);if(!t)return;say(t,'user');
+  // Natural Hinglish rate-edit flow: "item 2 ka rate badlo" -> ask rate -> "55".
+  if(pendingRateEdit){
+   const value=Number(String(t).replace(/[₹,]/g,'').match(/\d+(?:\.\d+)?/)?.[0]);
+   if(Number.isFinite(value)&&value>=0){
+    const body=$('billBody'),field=body?.querySelector('[data-item-index="'+pendingRateEdit.index+'"][data-item-key="rate"]');
+    if(field){field.value=String(value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));say('Done. Item '+(pendingRateEdit.index+1)+' rate changed to '+money(value)+'. The bill total has been recalculated.');}
+    else say('I cannot find that item in the current bill.');
+    pendingRateEdit=null;return;
+   }
+   say('Please tell me the new rate as a number, or say cancel.');return;
+  }
+  const rateAsk=t.match(/(?:item|आइटम)\s*(?:number|no\.?|नंबर)?\s*(\d+)\s*(?:(?:ka|ki|ke)\s*)?(?:rate|रेट)\s*(?:badlo|बदलो|change|edit|update|kam|कम|zyada|ज्यादा)?/i)
+   ||t.match(/(?:change|edit|update|badlo|बदलो)\s+(?:the\s+)?(?:rate|रेट)\s+(?:of\s+)?(?:item|आइटम)?\s*(\d+)/i);
+  if(rateAsk){const itemNo=Number(rateAsk[1]);const body=$('billBody');if(itemNo>0&&body?.children[itemNo-1]){pendingRateEdit={index:itemNo-1};say('Sure. What should be the new rate for item '+itemNo+'?');}else say('I cannot find item '+itemNo+' in the current bill.');return;}
+  if(/^(?:cancel|stop|रद्द)$/i.test(t)&&pendingRateEdit){pendingRateEdit=null;say('Rate change cancelled.');return;}
   if(inQuickProductList()){
    if(/^(?:read|speak|say)\s+(?:the\s+)?(?:whole\s+)?(?:item|product)\s*list$|^(?:read|speak)\s+items?$/i.test(t)){qplReadItemsAloud();return;}
    if(pendingQplItem){
